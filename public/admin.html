@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Панель организатора</title>
+  <link rel="icon" href="/assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/css/fonts.css">
+  <link rel="stylesheet" href="/assets/css/base.css">
+  <link rel="stylesheet" href="/assets/css/admin.css">
+</head>
+<body class="admin secret">
+  <div class="stage" aria-hidden="true">
+    <div class="stage__glow stage__glow--a"></div>
+    <div class="stage__glow stage__glow--b"></div>
+    <div class="stage__led"></div>
+  </div>
+
+  <div class="wrap">
+    <header class="ahead">
+      <div>
+        <div class="ahead__label" id="label"></div>
+        <h1 class="gold-text">Панель организатора</h1>
+      </div>
+      <nav class="ahead__nav">
+        <span class="live-pill" id="conn"><i></i><span>на связи</span></span>
+        <a class="btn-ghost" href="/" target="_blank" rel="noopener">Большой экран ↗</a>
+        <button class="btn-ghost" id="logout" type="button">Выйти</button>
+      </nav>
+    </header>
+
+    <section class="stats">
+      <div class="stat stat--main"><b id="stTotal">0</b><span>голосов</span></div>
+      <div class="stat"><b id="stStudents">0</b><span>учеников</span></div>
+      <div class="stat"><b id="stTeachers">0</b><span>учителей</span></div>
+      <div class="stat stat--stage"><b id="stStage">—</b><span>сейчас</span></div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <h2>Голосование</h2>
+        <div class="ctl">
+          <div class="ctl__name">Приём голосов<small id="openHint"></small></div>
+          <button class="switch" id="open" type="button" role="switch" aria-checked="true"><i></i></button>
+        </div>
+        <div class="ctl">
+          <div class="ctl__name">Язык большого экрана</div>
+          <div class="seg" id="lang">
+            <button type="button" data-v="auto">Авто</button>
+            <button type="button" data-v="ru">RU</button>
+            <button type="button" data-v="kk">KZ</button>
+            <button type="button" data-v="en">EN</button>
+          </div>
+        </div>
+        <div class="link">
+          <div class="link__lbl">Адрес для телефонов (в QR-коде)</div>
+          <div class="link__url" id="joinBase"></div>
+          <div class="link__warn" id="joinWarn" hidden></div>
+        </div>
+      </div>
+
+      <div class="card ceremony" id="ceremony">
+        <h2>Церемония результатов <span class="muted" id="cerStatus"></span></h2>
+        <div class="cer-idle" id="cerIdle">
+          <p>Когда все проголосуют, нажмите кнопку: приём голосов закроется, а большой экран покажет табло с «?» вместо стран. Дальше места открываются по одному — с последнего к первому.</p>
+          <button class="btn-gold big" id="cerStart" type="button">Начать объявление результатов</button>
+        </div>
+        <div class="cer-run" id="cerRun" hidden>
+          <div class="cer-progress"><div class="cer-progress__bar"><i id="cerBar"></i></div><div class="cer-progress__txt" id="cerTxt"></div></div>
+          <div class="cer-next secret-box" id="cerNext"></div>
+          <button class="btn-gold big" id="cerNextBtn" type="button">Открыть следующее место →</button>
+          <div class="cer-row">
+            <button class="btn-ghost" id="cerPrev" type="button">← Назад</button>
+            <button class="btn-ghost" id="cerAuto" type="button">▶ Авто</button>
+            <button class="btn-ghost" id="cerAll" type="button">Показать всё</button>
+          </div>
+          <div class="cer-row cer-row--small">
+            <button class="linkbtn" id="cerRestart" type="button">Начать церемонию заново</button>
+            <button class="linkbtn" id="cerStop" type="button">Вернуться к голосованию</button>
+          </div>
+          <p class="cer-hint">На большом экране работают клавиши → и ← (и пульт для презентаций). Эту страницу можно открыть на телефоне и управлять церемонией с него.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="listhead">
+        <h2>Голоса по странам <span class="muted">видны только здесь</span></h2>
+        <button class="btn-ghost eye" id="eye" type="button">Показать голоса</button>
+      </div>
+      <div class="bars secret-box" id="bars"></div>
+    </section>
+
+    <section class="card">
+      <h2>Добавить голос вручную <span class="muted">для тех, у кого нет телефона</span></h2>
+      <form class="add" id="addForm" autocomplete="off">
+        <input id="addName" placeholder="Имя Фамилия" maxlength="40" required>
+        <select id="addRole">
+          <option value="student">Ученик</option>
+          <option value="teacher">Учитель</option>
+        </select>
+        <select id="addGroup"></select>
+        <select id="addTeam"></select>
+        <button class="btn-gold" type="submit">Добавить</button>
+      </form>
+      <div class="formerr" id="addErr" hidden></div>
+    </section>
+
+    <section class="card">
+      <div class="listhead">
+        <h2>Проголосовали <span class="muted" id="count"></span></h2>
+        <div class="listhead__tools">
+          <input id="search" type="search" placeholder="Поиск по имени, классу…">
+          <a class="btn-ghost" href="/api/admin/export.csv">Скачать CSV</a>
+        </div>
+      </div>
+      <div class="tablewrap">
+        <table class="table">
+          <thead><tr><th>№</th><th>Время</th><th>Имя</th><th>Класс / предмет</th><th>Голос</th><th></th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <div class="empty" id="empty" hidden>Пока никто не проголосовал</div>
+      </div>
+    </section>
+
+    <section class="grid grid--even">
+      <div class="card">
+        <h2>Журнал <span class="muted">последние события</span></h2>
+        <ol class="log" id="log"></ol>
+      </div>
+      <div class="card">
+        <h2>Данные</h2>
+        <p class="note">Все голоса сохраняются в базе данных на этом компьютере сразу же — их не потеряет ни перезагрузка страницы, ни перезапуск сервера. Резервные копии создаются автоматически каждые 5 минут и перед сбросом.</p>
+        <div class="cer-row">
+          <button class="btn-ghost" id="backup" type="button">Сделать резервную копию</button>
+          <a class="btn-ghost" href="/api/admin/export.csv">Скачать CSV</a>
+        </div>
+        <div class="danger">
+          <h3>Опасная зона</h3>
+          <p>Начать голосование заново. Текущие голоса переносятся в архив базы, перед этим делается резервная копия.</p>
+          <button class="btn-danger" id="reset" type="button">Сбросить все голоса</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
+  <script src="/assets/js/admin.js"></script>
+</body>
+</html>

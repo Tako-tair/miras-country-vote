@@ -254,6 +254,7 @@
       case 'remove': return `Удалён голос: ${i.name || ''}`;
       case 'move': return `Изменён голос: ${i.name || ''}`;
       case 'reset': return 'Сброс: голоса перенесены в архив';
+      case 'restore': return `Сервер перезапустился — восстановлено голосов: ${i.n || 0}`;
       case 'login': return 'Вход в панель';
       case 'login-failed': return 'Неверный пароль';
       case 'admin':
@@ -345,6 +346,12 @@
       if (es.readyState === 2) setTimeout(() => { load().catch(() => {}); connect(); }, 4000);
     };
   }
+
+  // хранитель (keeper.js) вернул голоса после перезапуска сервера
+  window.addEventListener('mt:restored', (e) => {
+    toast(`Сервер перезапускался. Голоса восстановлены: ${e.detail.n}`);
+    soon();
+  });
 
   load().then(connect).catch(() => {});
 })();

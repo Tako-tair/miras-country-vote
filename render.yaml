@@ -21,3 +21,6 @@ services:
         value: Asia/Almaty
       - key: ADMIN_PASSWORD
         sync: false
+      # постоянный ключ подписи: после перезапуска телефоны и копия голосов остаются действительными
+      - key: SECRET_KEY
+        generateValue: true

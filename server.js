@@ -48,6 +48,12 @@ function saveSettings(patch) {
 }
 const rl = new sec.RateLimiter();
 
+// Защита от потери голосов на бесплатном хостинге (Render стирает диск при перезапуске):
+// большой экран и админка держат у себя зашифрованную копию данных (прочитать её не могут),
+// а если сервер поднялся с пустой базой — возвращают её обратно.
+const BOOT = sec.randomId(6);
+let canRestore = db.FRESH && db.totals().total === 0;
+
 /* ───────────────────────── helpers ───────────────────────── */
 
 function lanAddress() {
@@ -322,7 +328,9 @@ app.get('/healthz', (req, res) => { res.setHeader('Cache-Control', 'no-store'); 
 
 app.get('/favicon.ico', (req, res) => res.redirect(301, '/assets/img/favicon.svg'));
 
-app.use('/api', express.json({ limit: '4kb', strict: true }));
+const jsonSmall = express.json({ limit: '4kb', strict: true });
+// восстановление копии принимает большое тело — у него свой разборщик (только после входа админа)
+app.use('/api', (req, res, next) => (req.path === '/admin/restore' ? next() : jsonSmall(req, res, next)));
 app.use('/api', (req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
 // Лимиты по IP щедрые: в школьной Wi-Fi все телефоны часто выходят с одного IP.
 // Основная защита — лимиты на конкретное устройство (см. /api/register).
@@ -384,6 +392,7 @@ function checkForm(b) {
 }
 
 function announce(p) {
+  canRestore = false;
   toScreens('vote', { voter: voterPublic(p), totals: db.totals() });
   toAdmins();
 }
@@ -459,6 +468,32 @@ app.get('/api/stream', requireAdmin, (req, res) => {
     send(client, 'changed', { at: Date.now() });
   }
   req.on('close', () => clients.delete(client));
+});
+
+/* ── Копия данных для экрана/админки и восстановление ── */
+let sealCache = { rev: -1, blob: '' };
+app.get('/api/admin/snapshot', requireAdmin, (req, res) => {
+  const rev = db.getRev();
+  const out = { boot: BOOT, rev, total: db.totals().total, canRestore };
+  if (req.query.boot === BOOT && String(req.query.rev) === String(rev)) return res.json(out);
+  if (sealCache.rev !== rev) sealCache = { rev, blob: sec.seal(Object.assign({ v: 1, at: Date.now() }, db.exportData())) };
+  out.blob = sealCache.blob;
+  res.json(out);
+});
+
+app.post('/api/admin/restore', requireAdmin, sameOrigin, express.json({ limit: '16mb', strict: true }), (req, res) => {
+  if (!canRestore || db.totals().total > 0) return err(res, 409, 'not_empty');
+  const data = sec.unseal(String((req.body || {}).blob || ''));
+  if (!data || data.v !== 1) return err(res, 400, 'bad_snapshot');
+  let n;
+  try { n = db.importData(data); } catch (e) { return err(res, 409, 'not_empty'); }
+  canRestore = false;
+  Object.assign(settings, db.getSettings(settings));
+  console.log(`[restore] Восстановлено голосов: ${n} (копия от ${new Date(data.at).toISOString()})`);
+  scheduleAuto();
+  // экраны и админки переподключатся и получат свежее состояние
+  setTimeout(() => { for (const c of clients) { try { c.res.end(); } catch (_) { /* */ } } }, 50);
+  res.json({ ok: true, n });
 });
 
 /* ── Админка ── */
@@ -566,6 +601,7 @@ app.post('/api/admin/remove', requireAdmin, sameOrigin, (req, res) => {
 app.post('/api/admin/reset', requireAdmin, sameOrigin, (req, res) => {
   if ((req.body || {}).confirm !== 'СБРОС') return err(res, 400, 'confirm');
   db.reset();
+  canRestore = false;
   saveSettings({ open: true, stage: 'vote', results: null, reveal: 0, auto: false });
   scheduleAuto();
   toScreens('reset', { totals: db.totals() });

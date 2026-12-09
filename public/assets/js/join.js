@@ -45,6 +45,7 @@
       expiredT: 'Отсканируйте QR-код',
       expiredX: 'Ссылка устарела или открыта не через QR-код. Наведите камеру телефона на QR-код на большом экране.',
       closedT: 'Голосование завершено', closedX: 'Спасибо! Следите за результатами на большом экране.',
+      dl: 'Голосование закроется через',
       resultsT: 'Объявляем результаты!', resultsX: 'Голосование завершено — смотрите на большой экран.',
       cookiesT: 'Не получилось сохранить голос',
       cookiesX: 'Браузер блокирует cookies. Откройте ссылку в Safari или Chrome и отсканируйте QR-код ещё раз.',
@@ -87,6 +88,7 @@
       expiredT: 'QR-кодты сканерлеңіз',
       expiredX: 'Сілтеме ескірген немесе QR-код арқылы ашылмаған. Телефон камерасын үлкен экрандағы QR-кодқа бағыттаңыз.',
       closedT: 'Дауыс беру аяқталды', closedX: 'Рақмет! Нәтижелерді үлкен экраннан қараңыз.',
+      dl: 'Дауыс беру жабылуына',
       resultsT: 'Нәтижелерді жариялаймыз!', resultsX: 'Дауыс беру аяқталды — үлкен экранға қараңыз.',
       cookiesT: 'Дауысты сақтау мүмкін болмады',
       cookiesX: 'Браузер cookies-ті бұғаттап тұр. Сілтемені Safari немесе Chrome-да ашып, QR-кодты қайта сканерлеңіз.',
@@ -129,6 +131,7 @@
       expiredT: 'Scan the QR code',
       expiredX: "This link has expired or wasn't opened from the QR code. Point your phone camera at the QR code on the big screen.",
       closedT: 'Voting is closed', closedX: 'Thank you! Watch the results on the big screen.',
+      dl: 'Voting closes in',
       resultsT: 'The results are in!', resultsX: 'Voting is closed — watch the big screen.',
       cookiesT: "Couldn't save your vote",
       cookiesX: 'Your browser is blocking cookies. Open the link in Safari or Chrome and scan the QR code again.',
@@ -196,6 +199,7 @@
     const r = await fetch(path, opt);
     let j = {};
     try { j = await r.json(); } catch (_) { /* */ }
+    if (typeof j.now === 'number') S.clock = j.now - Date.now(); // разница часов телефона и сервера
     return { status: r.status, ok: r.ok, data: j };
   }
 
@@ -221,6 +225,45 @@
     window.scrollTo({ top: 0, behavior: 'smooth' });
     if (step === 'name') setTimeout(() => { if (!S.form.name) $('#name').focus({ preventScroll: true }); }, 450);
     if (step === 'team') { renderTeams(); refreshTeams(); }
+    updateDeadline();
+  }
+
+  /* ───────────── таймер закрытия голосования ───────────── */
+  let dlTick = null;
+  let dlPoll = null;
+  let dlLast = 0;
+  function onForm() { return stepIndex(S.step) >= 0; }
+  function updateDeadline() {
+    const dl = onForm() && S.data && S.data.open ? S.data.deadline : null;
+    const box = $('#dl');
+    if (!dl) {
+      box.hidden = true;
+      clearInterval(dlTick);
+      dlTick = null;
+    } else {
+      const left = Math.max(0, dl - (Date.now() + (S.clock || 0)));
+      const sec = Math.ceil(left / 1000);
+      $('#dlNum').textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+      box.classList.toggle('is-hot', left <= 60000);
+      if (box.hidden) { box.hidden = false; }
+      if (!dlTick) dlTick = setInterval(updateDeadline, 250);
+      // время вышло — уточняем у сервера (он закрывает приём сам)
+      if (left === 0 && Date.now() - dlLast > 3000) { dlLast = Date.now(); setTimeout(checkOpen, 1200); }
+    }
+    // пока человек заполняет анкету, раз в 20 секунд проверяем, не включили ли таймер или не закрыли ли приём
+    if (onForm() && !dlPoll) dlPoll = setInterval(() => { if (!document.hidden) checkOpen(); }, 20000);
+    if (!onForm() && dlPoll) { clearInterval(dlPoll); dlPoll = null; }
+  }
+  async function checkOpen() {
+    if (!onForm()) return;
+    try {
+      const r = await api('/api/me');
+      if (!r.ok) return;
+      S.data = r.data;
+      if (r.data.registered) { S.participant = r.data.registered; return renderDone(false); }
+      if (!r.data.open) { closeSheet(); return showMsg(r.data.stage === 'results' ? 'results' : 'closed'); }
+      updateDeadline();
+    } catch (_) { /* сеть пропала — попробуем позже */ }
   }
 
   function back() {

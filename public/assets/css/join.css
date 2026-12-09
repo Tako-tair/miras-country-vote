@@ -367,3 +367,30 @@ html, body.phone { overflow-x: hidden; }
 
 @media (min-width: 420px) { .teams { gap: 14px; } }
 @media (max-height: 640px) { .roles { margin-top: 20px; } .role { padding: 18px 10px 16px; } .tile { height: 62px; } }
+
+/* ── таймер закрытия голосования ── */
+.dl {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  align-self: center;
+  width: fit-content;
+  margin: 2px auto 4px;
+  padding: 7px 14px 7px 11px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(14, 34, 89, .9), rgba(7, 18, 51, .9));
+  box-shadow: inset 0 0 0 1px rgba(245, 207, 114, .6), 0 6px 18px rgba(0, 0, 0, .35);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--gold-100);
+  animation: dlin .6s var(--ease-back) both;
+}
+.dl[hidden] { display: none; }
+.dl svg { width: 17px; height: 17px; fill: var(--gold-300); flex: none; }
+.dl b { font-family: var(--font-display); font-weight: 800; font-size: 15px; font-variant-numeric: tabular-nums; color: #fff; min-width: 3.2em; text-align: left; }
+.dl.is-hot { box-shadow: inset 0 0 0 1.5px #FF5A78, 0 0 18px rgba(255, 59, 92, .35); color: #FFD3DB; animation: dlhot 1s ease-in-out infinite; }
+.dl.is-hot svg { fill: #FF8FA3; }
+@keyframes dlin { from { opacity: 0; transform: translateY(-8px) scale(.9); } to { opacity: 1; transform: none; } }
+@keyframes dlhot { 50% { transform: scale(1.04); } }
+@media (prefers-reduced-motion: reduce) { .dl, .dl.is-hot { animation: none; } }

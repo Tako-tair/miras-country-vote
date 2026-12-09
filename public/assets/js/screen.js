@@ -59,6 +59,7 @@
       andWinner: 'И победителем становится…',
       winner: 'Победитель', winners: 'Победители',
       milestone: (n) => plural(n, ['голос!', 'голоса!', 'голосов!']),
+      cd: 'До конца голосования', cdLast: 'Последние секунды!',
     },
     kk: {
       scan: 'Камераны QR-кодқа бағыттап, дауыс бер',
@@ -79,6 +80,7 @@
       andWinner: 'Ал жеңімпаз…',
       winner: 'Жеңімпаз', winners: 'Жеңімпаздар',
       milestone: () => 'дауыс!',
+      cd: 'Дауыс беру аяқталуына', cdLast: 'Соңғы секундтар!',
     },
     en: {
       scan: 'Point your camera at the QR code and vote',
@@ -99,6 +101,7 @@
       andWinner: 'And the winner is…',
       winner: 'Winner', winners: 'Winners',
       milestone: () => 'votes!',
+      cd: 'Voting closes in', cdLast: 'Final seconds!',
     },
   };
 
@@ -409,6 +412,8 @@
     $('#scanTxt').textContent = tr().scan;
     $('#closedTxt').textContent = tr().closed;
     $('#soonTxt').textContent = tr().soon;
+    $('#cdLabel').textContent = tr().cd;
+    if (CD.final) $('#f10txt').textContent = tr().cdLast;
     $('#feedLabel').textContent = tr().feed;
     renderTotalTexts();
     renderRowNames();
@@ -462,6 +467,7 @@
       $('#feed').hidden = results;
       $('#viewResults').hidden = !results;
       applyTexts();
+      updateCountdown();
       if (!results) document.querySelectorAll('.col .team').forEach((r) => r.classList.add('in'));
     };
     if (instant) { swap(); return Promise.resolve(); }
@@ -1234,11 +1240,80 @@
     } catch (_) { toast('Нет связи с сервером'); }
   }
 
+  /* ═════════════ таймер закрытия голосования ═════════════ */
+
+  const CD = { timer: null, last: null, final: false };
+  function fmtLeft(ms) {
+    const sec = Math.ceil(ms / 1000);
+    return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+  }
+  function updateCountdown() {
+    const dl = S.settings.open && S.mode === 'vote' ? S.settings.deadline : null;
+    const box = $('#cd');
+    if (!dl) {
+      box.hidden = true;
+      clearInterval(CD.timer);
+      CD.timer = null;
+      if (CD.final) finalDone(!S.settings.open);
+      return;
+    }
+    const left = Math.max(0, dl - (Date.now() + S.offset));
+    box.hidden = false;
+    $('#cdNum').textContent = fmtLeft(left);
+    box.classList.toggle('is-hot', left <= 60000);
+    if (left <= 10000) showFinal(Math.ceil(left / 1000));
+    else if (CD.final) hideFinal();
+    if (!CD.timer) CD.timer = setInterval(updateCountdown, 200);
+  }
+  function showFinal(sec) {
+    const f = $('#final10');
+    if (!CD.final) {
+      CD.final = true;
+      f.classList.remove('is-done');
+      f.hidden = false;
+      $('#f10txt').textContent = tr().cdLast;
+      requestAnimationFrame(() => f.classList.add('show'));
+    }
+    if (CD.last === sec) return;
+    CD.last = sec;
+    const b = $('#f10num');
+    b.textContent = String(sec);
+    b.classList.remove('pop');
+    void b.offsetWidth;
+    b.classList.add('pop');
+    tick(sec <= 3 ? 3 : 1.6);
+  }
+  function hideFinal() {
+    const f = $('#final10');
+    CD.final = false;
+    CD.last = null;
+    f.classList.remove('show');
+    setTimeout(() => { if (!CD.final) f.hidden = true; }, 400);
+  }
+  // время вышло: «0» и надпись «Голосование завершено», затем экран возвращается
+  function finalDone(closed) {
+    if (!closed) { hideFinal(); return; }
+    const f = $('#final10');
+    CD.final = false;
+    CD.last = null;
+    f.classList.add('is-done');
+    $('#f10num').textContent = '0';
+    $('#f10txt').textContent = tr().closed;
+    hit();
+    setTimeout(() => {
+      if (CD.final) return;
+      f.classList.remove('show');
+      setTimeout(() => { if (!CD.final) { f.hidden = true; f.classList.remove('is-done'); } }, 400);
+    }, 2800);
+  }
+
   /* ═════════════ связь с сервером ═════════════ */
 
   function applySettings(s) {
     S.settings = Object.assign({}, S.settings, s);
+    if (typeof s.now === 'number') S.offset = s.now - Date.now();
     applyOpen();
+    updateCountdown();
     startLang(false);
   }
 
@@ -1261,6 +1336,7 @@
     showQr(d.qr);
     S.settings = Object.assign({}, S.settings, d.settings);
     applyOpen();
+    updateCountdown();
     setTotals(d.totals, false);
     S.serverRes = d.results;
     if (!S.preview) {

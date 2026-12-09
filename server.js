@@ -33,6 +33,7 @@ const MAX_PER_TEAM = Number(config.maxPerTeam) || 0;
  *   results — «снимок» итогов на момент начала церемонии
  *   reveal  — сколько шагов церемонии уже показано
  *   auto    — церемония идёт сама (без нажатий)
+ *   deadline — время автоматического закрытия приёма голосов (таймер) или null
  */
 const settings = db.getSettings({
   open: true,
@@ -41,6 +42,7 @@ const settings = db.getSettings({
   results: null,
   reveal: 0,
   auto: false,
+  deadline: null,
 });
 function saveSettings(patch) {
   db.setSettings(patch);
@@ -168,7 +170,24 @@ function publicConfig() {
 }
 
 function publicSettings() {
-  return { open: !!settings.open && settings.stage === 'vote', stage: settings.stage, lang: settings.lang, auto: !!settings.auto };
+  const open = !!settings.open && settings.stage === 'vote';
+  return { open, stage: settings.stage, lang: settings.lang, auto: !!settings.auto, deadline: open && settings.deadline ? settings.deadline : null, now: Date.now() };
+}
+
+/* Таймер: приём голосов закрывается сам в заданное время (переживает перезапуск сервера) */
+let deadlineTimer = null;
+function scheduleDeadline() {
+  clearTimeout(deadlineTimer);
+  deadlineTimer = null;
+  if (!settings.deadline) return;
+  if (!settings.open || settings.stage !== 'vote') { saveSettings({ deadline: null }); return; }
+  deadlineTimer = setTimeout(() => {
+    if (!settings.deadline || !settings.open) return;
+    saveSettings({ open: false, deadline: null });
+    db.log('admin', { action: 'timer-closed' });
+    toScreens('settings', publicSettings());
+    toAdmins();
+  }, Math.max(0, settings.deadline - Date.now()));
 }
 
 function err(res, status, code) { return res.status(status).json({ error: code }); }
@@ -369,6 +388,8 @@ app.get('/api/me', (req, res) => {
     receipt: p ? receiptFor(p) : null,
     ticket: hasTicket(req, did),
     open: publicSettings().open,
+    deadline: publicSettings().deadline,
+    now: Date.now(),
     stage: settings.stage,
     winners: rv.active && rv.final ? rv.winners : null,
     teams: teamsPublic(),
@@ -491,6 +512,7 @@ app.post('/api/admin/restore', requireAdmin, sameOrigin, express.json({ limit: '
   Object.assign(settings, db.getSettings(settings));
   console.log(`[restore] Восстановлено голосов: ${n} (копия от ${new Date(data.at).toISOString()})`);
   scheduleAuto();
+  scheduleDeadline();
   // экраны и админки переподключатся и получат свежее состояние
   setTimeout(() => { for (const c of clients) { try { c.res.end(); } catch (_) { /* */ } } }, 50);
   res.json({ ok: true, n });
@@ -519,10 +541,21 @@ app.post('/api/admin/settings', requireAdmin, sameOrigin, (req, res) => {
   if (typeof b.open === 'boolean') {
     if (b.open && settings.stage !== 'vote') return err(res, 409, 'results_active');
     patch.open = b.open;
+    if (settings.deadline) patch.deadline = null; // ручное переключение отменяет таймер
+  }
+  // таймер в секундах: 0 — отменить, 10…7200 — закрыть приём голосов через это время
+  if (Number.isInteger(b.timer)) {
+    if (b.timer === 0) patch.deadline = null;
+    else if (b.timer >= 10 && b.timer <= 7200) {
+      if (settings.stage !== 'vote') return err(res, 409, 'results_active');
+      patch.open = true;
+      patch.deadline = Date.now() + b.timer * 1000;
+    } else return err(res, 400, 'bad_request');
   }
   if (b.lang === 'auto' || LANGS.includes(b.lang)) patch.lang = b.lang;
   if (!Object.keys(patch).length) return err(res, 400, 'bad_request');
   saveSettings(patch);
+  scheduleDeadline();
   adminLog('settings', patch);
   toScreens('settings', publicSettings());
   toAdmins();
@@ -537,7 +570,8 @@ app.post('/api/admin/results', requireAdmin, sameOrigin, (req, res) => {
     case 'start': {
       const snap = computeResults();
       if (!snap.total) return err(res, 409, 'no_votes');
-      saveSettings({ open: false, stage: 'results', results: snap, reveal: 0, auto: false });
+      saveSettings({ open: false, stage: 'results', results: snap, reveal: 0, auto: false, deadline: null });
+      scheduleDeadline();
       break;
     }
     case 'next':
@@ -602,7 +636,8 @@ app.post('/api/admin/reset', requireAdmin, sameOrigin, (req, res) => {
   if ((req.body || {}).confirm !== 'СБРОС') return err(res, 400, 'confirm');
   db.reset();
   canRestore = false;
-  saveSettings({ open: true, stage: 'vote', results: null, reveal: 0, auto: false });
+  saveSettings({ open: true, stage: 'vote', results: null, reveal: 0, auto: false, deadline: null });
+  scheduleDeadline();
   scheduleAuto();
   toScreens('reset', { totals: db.totals() });
   toScreens('results', resultsView());
@@ -648,8 +683,9 @@ app.use((e, req, res, next) => {
   err(res, 500, 'server');
 });
 
-// после перезапуска сервера автоматическая церемония продолжается с того же места
+// после перезапуска сервера автоматическая церемония и таймер продолжаются с того же места
 scheduleAuto();
+scheduleDeadline();
 
 const server = app.listen(PORT, HOST, () => {
   const lan = lanAddress();

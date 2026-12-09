@@ -888,3 +888,93 @@ body.is-loading .top, body.is-loading .view, body.is-loading .feed { visibility:
 @media (prefers-reduced-motion: reduce) {
   .qr__ring, .qr__halo, .team__flagwrap::after, .live__dot, .mystery::after, .reveal__beams i { animation: none !important; }
 }
+
+/* ── Таймер закрытия голосования ── */
+.cd {
+  position: absolute;
+  top: calc(var(--u) * -2.6);
+  left: 50%;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 1.1);
+  padding: calc(var(--u) * .75) calc(var(--u) * 2.2) calc(var(--u) * .75) calc(var(--u) * 1.4);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(14, 34, 89, .96), rgba(7, 18, 51, .96));
+  box-shadow: inset 0 0 0 1.5px rgba(245, 207, 114, .75), 0 calc(var(--u) * 1) calc(var(--u) * 3) rgba(0, 0, 0, .55), 0 0 calc(var(--u) * 3) rgba(245, 207, 114, .25);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  animation: cdin .8s var(--ease-back) both;
+}
+@keyframes cdin { from { opacity: 0; transform: translateX(-50%) translateY(-40%) scale(.7); } to { opacity: 1; transform: translateX(-50%); } }
+.cd__ico { width: calc(var(--u) * 2.3); height: calc(var(--u) * 2.3); fill: var(--gold-300); flex: none; }
+.cd__label { font-size: calc(var(--u) * 1.35); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--gold-100); }
+.cd__num {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: calc(var(--u) * 3);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  background: var(--gold-grad);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.cd.is-hot { box-shadow: inset 0 0 0 1.5px #FF5A78, 0 calc(var(--u) * 1) calc(var(--u) * 3) rgba(0, 0, 0, .55), 0 0 calc(var(--u) * 4) rgba(255, 59, 92, .45); animation: cdhot 1s ease-in-out infinite; }
+.cd.is-hot .cd__ico { fill: #FF8FA3; }
+.cd.is-hot .cd__num { background: linear-gradient(180deg, #FFFFFF, #FFC2CD 60%, #FF5A78); -webkit-background-clip: text; background-clip: text; }
+@keyframes cdhot { 50% { transform: translateX(-50%) scale(1.06); } }
+
+/* последние 10 секунд — крупно по центру */
+.final10 {
+  position: fixed;
+  inset: 0;
+  z-index: 11;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  background: radial-gradient(62% 70% at 50% 50%, rgba(4, 10, 36, .95), rgba(4, 10, 36, .7) 65%, rgba(4, 10, 36, .35));
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  opacity: 0;
+  transition: opacity .35s ease;
+}
+.final10.show { opacity: 1; }
+.final10 b {
+  position: relative;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: calc(var(--u) * 30);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  background: var(--gold-text);
+  background-size: 250% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 calc(var(--u) * 5) rgba(245, 207, 114, .65));
+}
+.final10 b.pop { animation: f10pop .9s var(--ease-out); }
+@keyframes f10pop { 0% { transform: scale(1.9); opacity: 0; filter: blur(8px) drop-shadow(0 0 0 transparent); } 30% { opacity: 1; filter: none; } 100% { transform: scale(.92); opacity: .9; } }
+.final10__ring {
+  position: absolute;
+  width: calc(var(--u) * 42);
+  height: calc(var(--u) * 42);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px rgba(245, 207, 114, .7), 0 0 calc(var(--u) * 6) rgba(245, 207, 114, .35);
+  opacity: 0;
+}
+.final10.show .final10__ring { animation: f10ring 1s var(--ease-out) infinite; }
+@keyframes f10ring { 0% { transform: scale(.7); opacity: .9; } 100% { transform: scale(1.35); opacity: 0; } }
+.final10__txt { margin-top: calc(var(--u) * 1.5); font-family: var(--font-display); font-weight: 800; font-size: calc(var(--u) * 4); letter-spacing: .1em; text-transform: uppercase; color: #fff; text-shadow: 0 0 calc(var(--u) * 2) rgba(0, 0, 0, .6); }
+.final10.is-done .final10__ring { animation: none; opacity: 0; }
+.final10.is-done b { display: none; }
+.final10.is-done .final10__txt {
+  margin: 0;
+  font-weight: 900;
+  font-size: calc(var(--u) * 7.5);
+  background: var(--gold-text);
+  background-size: 250% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(0 0 calc(var(--u) * 4) rgba(245, 207, 114, .55));
+  animation: shine 4s linear infinite, msin .8s var(--ease-back);
+}

@@ -88,6 +88,9 @@
     $('#openHint').textContent = results ? 'Закрыт — идёт церемония результатов'
       : open ? 'Открыт — можно сканировать QR-код' : 'Закрыт — новые голоса не принимаются';
     for (const b of $('#lang').children) b.classList.toggle('on', b.dataset.v === st.lang);
+    clock = typeof st.now === 'number' ? st.now - Date.now() : 0;
+    for (const b of $('#timer').children) b.disabled = results;
+    renderTimer();
     $('#joinBase').textContent = S.joinBase + '/j/…';
     const local = /\/\/(localhost|127\.|\[::1\])/.test(S.joinBase);
     $('#joinWarn').hidden = !local;
@@ -245,6 +248,7 @@
     'results:auto-step': 'Авто: открыто следующее место',
     'results:stop': 'Возврат к голосованию',
     backup: 'Резервная копия базы',
+    'timer-closed': 'Таймер: время вышло, приём голосов закрыт',
     export: 'Выгрузка CSV',
   };
   function logText(e) {
@@ -262,6 +266,7 @@
           const parts = [];
           if ('open' in i) parts.push(i.open ? 'приём голосов открыт' : 'приём голосов закрыт');
           if ('lang' in i) parts.push(`язык экрана: ${i.lang}`);
+          if ('deadline' in i) parts.push(i.deadline ? `таймер до ${new Date(i.deadline).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : 'таймер отменён');
           return 'Настройки: ' + parts.join(', ');
         }
         return (ACTIONS[i.action] || i.action) + (i.action && i.action.startsWith('results:') && i.action !== 'results:stop' ? ` (${i.reveal})` : '');
@@ -278,6 +283,27 @@
     }
   }
 
+  // таймер закрытия голосования
+  let clock = 0;
+  let timerTick = null;
+  function renderTimer() {
+    const dl = S && S.settings.open ? S.settings.deadline : null;
+    $('#timerOff').hidden = !dl;
+    $('#timer').classList.toggle('is-running', !!dl);
+    if (!dl) {
+      clearInterval(timerTick);
+      timerTick = null;
+      $('#timerHint').textContent = S && S.settings.stage === 'results' ? 'Недоступен во время церемонии' : 'Закрыть приём голосов автоматически';
+      $('#timerHint').classList.remove('hot');
+      return;
+    }
+    const left = Math.max(0, dl - (Date.now() + clock));
+    const sec = Math.ceil(left / 1000);
+    $('#timerHint').textContent = `Приём закроется через ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+    $('#timerHint').classList.toggle('hot', left <= 60000);
+    if (!timerTick) timerTick = setInterval(renderTimer, 500);
+  }
+
   async function setSettings(patch) {
     const r = await api('/api/admin/settings', patch);
     if (!r.ok) return toast(ERR[r.data.error] || 'Не получилось');
@@ -291,6 +317,15 @@
     setSettings({ open: next });
   });
   $('#lang').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setSettings({ lang: b.dataset.v }); });
+  $('#timer').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const v = Number(b.dataset.v);
+    if (v === 0) return setSettings({ timer: 0 });
+    const min = v / 60;
+    if (!S.settings.open && !confirm(`Открыть приём голосов и автоматически закрыть его через ${min} мин?`)) return;
+    setSettings({ timer: v });
+  });
   $('#eye').addEventListener('click', () => { reveal = !reveal; renderBars(); });
   $('#cerStart').addEventListener('click', () => results('start', 'Начать объявление результатов?\n\nПриём голосов закроется, большой экран переключится на табло итогов.'));
   $('#cerNextBtn').addEventListener('click', () => results('next'));

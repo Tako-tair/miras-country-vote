@@ -45,6 +45,16 @@
           <button class="switch" id="open" type="button" role="switch" aria-checked="true"><i></i></button>
         </div>
         <div class="ctl">
+          <div class="ctl__name">Таймер<small id="timerHint">Закрыть приём голосов автоматически</small></div>
+          <div class="seg seg--timer" id="timer">
+            <button type="button" data-v="60">1 мин</button>
+            <button type="button" data-v="180">3</button>
+            <button type="button" data-v="300">5</button>
+            <button type="button" data-v="600">10</button>
+            <button type="button" data-v="0" id="timerOff" hidden>✕</button>
+          </div>
+        </div>
+        <div class="ctl">
           <div class="ctl__name">Язык большого экрана</div>
           <div class="seg" id="lang">
             <button type="button" data-v="auto">Авто</button>

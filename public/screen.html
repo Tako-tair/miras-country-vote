@@ -41,6 +41,11 @@
     <section class="col" id="colLeft"></section>
     <section class="qr" id="qrBox">
       <div class="qr__halo"></div>
+      <div class="cd" id="cd" hidden>
+        <svg class="cd__ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 1.5h6v2H9zM12 5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17zm0 2a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zm-1 2h2v4.6l3 1.8-1 1.7-4-2.4z"/></svg>
+        <span class="cd__label i18n" id="cdLabel"></span>
+        <b class="cd__num" id="cdNum">0:00</b>
+      </div>
       <div class="qr__frame">
         <div class="qr__ring"></div>
         <div class="qr__card">
@@ -84,6 +89,7 @@
     </div>
   </div>
 
+  <div class="final10" id="final10" hidden><span class="final10__ring"></span><b id="f10num"></b><span class="final10__txt" id="f10txt"></span></div>
   <div class="milestone" id="milestone" hidden><b id="msNum"></b><span id="msTxt"></span></div>
   <div class="fly-layer" id="flyLayer"></div>
   <canvas class="confetti" id="confetti"></canvas>

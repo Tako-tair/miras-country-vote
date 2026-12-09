@@ -18,6 +18,15 @@
   }
 
   /* ───────────── тексты ───────────── */
+  function ruPlural(n, f) {
+    const a = Math.abs(n) % 100;
+    const b = a % 10;
+    if (a > 10 && a < 20) return f[2];
+    if (b > 1 && b < 5) return f[1];
+    if (b === 1) return f[0];
+    return f[2];
+  }
+
   const T = {
     ru: {
       nameTitle: 'Как вас зовут?',
@@ -38,6 +47,9 @@
       doneChoice: 'Ваш выбор',
       voteNo: 'Голос №',
       doneLook: 'Посмотрите на большой экран — ваше имя уже там!',
+      voters: (n) => `Уже проголосовали: ${n} ${ruPlural(n, ['человек', 'человека', 'человек'])}`,
+      standings: 'Итоговая таблица', mine: 'ваш выбор',
+      votesN: (n) => ruPlural(n, ['голос', 'голоса', 'голосов']),
       doneLookResults: 'Идёт объявление результатов — смотрите на большой экран!',
       doneNote: 'Голос сохранён и не может быть изменён. Свой выбор можно держать в секрете 🤫',
       winner: 'Победитель', winners: 'Победители',
@@ -81,6 +93,9 @@
       doneChoice: 'Сіздің таңдауыңыз',
       voteNo: 'Дауыс №',
       doneLook: 'Үлкен экранға қараңыз — атыңыз сонда!',
+      voters: (n) => `Дауыс бергендер: ${n}`,
+      standings: 'Қорытынды кесте', mine: 'сіздің таңдауыңыз',
+      votesN: () => 'дауыс',
       doneLookResults: 'Нәтижелер жарияланып жатыр — үлкен экранға қараңыз!',
       doneNote: 'Дауыс сақталды, оны өзгерту мүмкін емес. Таңдауыңызды құпия ұстай аласыз 🤫',
       winner: 'Жеңімпаз', winners: 'Жеңімпаздар',
@@ -124,6 +139,9 @@
       doneChoice: 'Your choice',
       voteNo: 'Vote #',
       doneLook: "Look at the big screen — your name is already there!",
+      voters: (n) => `${n} ${n === 1 ? 'person has' : 'people have'} voted so far`,
+      standings: 'Final standings', mine: 'your pick',
+      votesN: (n) => (n === 1 ? 'vote' : 'votes'),
       doneLookResults: 'The results are being announced — watch the big screen!',
       doneNote: "Your vote is saved and can't be changed. Feel free to keep your choice a secret 🤫",
       winner: 'Winner', winners: 'Winners',
@@ -450,6 +468,7 @@
         if (d.receipt) try { localStorage.setItem('mt_receipt', d.receipt); } catch (_) { /* */ }
         try { sessionStorage.removeItem('mt_draft'); } catch (_) { /* */ }
         S.participant = d.participant;
+        if (typeof d.voters === 'number' && S.data) S.data.voters = d.voters;
         renderDone(true);
         return;
       }
@@ -519,6 +538,8 @@
     $('#winner').hidden = !winners;
     $('#doneHead').hidden = !!winners;
     $('.done').classList.toggle('has-winner', !!winners);
+    renderVoters();
+    renderStandings();
     if (!winners) { shownWinners = ''; return; }
     const flags = $('#winnerFlags');
     flags.textContent = '';
@@ -542,6 +563,53 @@
       if (mine && navigator.vibrate) navigator.vibrate([40, 60, 40, 60, 120]);
     }
     shownWinners = key;
+  }
+
+  // «Уже проголосовали: 143 человека» — пока идёт голосование
+  let votersShown = null;
+  function renderVoters() {
+    const n = S.data && typeof S.data.voters === 'number' ? S.data.voters : null;
+    const box = $('#voters');
+    box.hidden = n === null || n < 1;
+    if (box.hidden) { votersShown = null; return; }
+    $('#votersTxt').textContent = t().voters(n);
+    if (votersShown !== null && n !== votersShown) {
+      box.classList.remove('bump');
+      void box.offsetWidth;
+      box.classList.add('bump');
+    }
+    votersShown = n;
+  }
+
+  // Итоговая таблица на телефоне — только после объявления победителя
+  function renderStandings() {
+    const rows = S.data && S.data.standings;
+    const box = $('#standings');
+    box.hidden = !rows || !rows.length;
+    if (box.hidden) return;
+    const list = $('#standingsList');
+    list.textContent = '';
+    const mine = S.participant && S.participant.teamId;
+    rows.forEach((e, i) => {
+      const tm = teamOf(e.id);
+      if (!tm) return;
+      const li = el('li', 'st' + (e.rank <= 3 ? ' st--p' + e.rank : '') + (e.id === mine ? ' st--mine' : ''));
+      li.style.setProperty('--i', String(i));
+      li.append(el('span', 'st__rank', String(e.rank)));
+      const f = el('span', 'st__flag');
+      const img = new Image();
+      img.src = flagSrc(tm);
+      img.alt = '';
+      f.append(img);
+      li.append(f);
+      const nm = el('span', 'st__name', loc(tm.name));
+      if (e.id === mine) nm.append(el('small', null, t().mine));
+      li.append(nm);
+      const c = el('span', 'st__count');
+      c.append(el('b', null, String(e.count)), el('span', null, t().votesN(e.count)));
+      li.append(c);
+      list.append(li);
+    });
   }
 
   // Телефон тихо проверяет, не начались ли итоги (раз в ~20 секунд и при возвращении на вкладку)

@@ -394,3 +394,64 @@ html, body.phone { overflow-x: hidden; }
 @keyframes dlin { from { opacity: 0; transform: translateY(-8px) scale(.9); } to { opacity: 1; transform: none; } }
 @keyframes dlhot { 50% { transform: scale(1.04); } }
 @media (prefers-reduced-motion: reduce) { .dl, .dl.is-hot { animation: none; } }
+
+/* ── «Уже проголосовали» на экране после голоса ── */
+.voters {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin: 14px 0 0;
+  padding: 8px 15px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .05);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink-2);
+}
+.voters[hidden] { display: none; }
+.voters__dot { width: 8px; height: 8px; border-radius: 50%; background: #FF3B5C; box-shadow: 0 0 0 0 rgba(255, 59, 92, .6); animation: vdot 1.8s ease-out infinite; flex: none; }
+@keyframes vdot { 100% { box-shadow: 0 0 0 9px rgba(255, 59, 92, 0); } }
+.voters.bump { animation: vbump .6s var(--ease-back); }
+@keyframes vbump { 40% { transform: scale(1.08); box-shadow: inset 0 0 0 1px rgba(245, 207, 114, .7); } }
+
+/* ── Итоговая таблица (после объявления победителя) ── */
+.standings { width: 100%; margin-top: 22px; animation: rise .8s .15s var(--ease-back) both; }
+.standings[hidden] { display: none; }
+.standings__title { font-family: var(--font-display); font-weight: 700; font-size: 12px; letter-spacing: .3em; text-transform: uppercase; color: var(--gold-200); text-align: center; }
+.standings__list { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
+.st {
+  display: grid;
+  grid-template-columns: 30px 40px 1fr auto;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 12px 9px 9px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(22, 48, 111, .55), rgba(10, 26, 70, .55));
+  box-shadow: inset 0 0 0 1px var(--line);
+  animation: strise .55s calc(var(--i) * 45ms + .25s) var(--ease-back) both;
+}
+@keyframes strise { from { opacity: 0; transform: translateY(10px) scale(.97); } to { opacity: 1; transform: none; } }
+.st__rank {
+  width: 30px; height: 30px;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 13px;
+  color: var(--ink-2);
+  background: rgba(255, 255, 255, .06);
+}
+.st--p1 .st__rank { background: var(--gold-grad); color: #2A1C02; box-shadow: 0 0 14px rgba(245, 207, 114, .6); }
+.st--p2 .st__rank { background: linear-gradient(180deg, #FFFFFF, #C9D2E8 55%, #8C97B5); color: #1B2540; }
+.st--p3 .st__rank { background: linear-gradient(180deg, #FFD9B0, #D08A4E 55%, #8E5428); color: #2B1404; }
+.st--p1 { background: linear-gradient(180deg, rgba(120, 92, 30, .5), rgba(60, 44, 10, .45)); box-shadow: inset 0 0 0 1.5px rgba(245, 207, 114, .7); }
+.st__flag { width: 40px; aspect-ratio: 4 / 3; border-radius: 7px; overflow: hidden; box-shadow: 0 0 0 1px rgba(255, 255, 255, .18); }
+.st__flag img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.st__name { min-width: 0; text-align: left; font-weight: 800; font-size: 14.5px; line-height: 1.2; overflow-wrap: anywhere; }
+.st__name small { display: inline-block; margin-left: 6px; padding: 2px 7px; border-radius: 999px; background: var(--gold-grad); color: #2A1C02; font-size: 10.5px; font-weight: 800; letter-spacing: .03em; vertical-align: 2px; }
+.st__count { text-align: right; white-space: nowrap; }
+.st__count b { font-family: var(--font-display); font-weight: 800; font-size: 16px; color: #fff; font-variant-numeric: tabular-nums; }
+.st__count span { margin-left: 4px; font-size: 11.5px; color: var(--muted); font-weight: 600; }
+.st--mine { box-shadow: inset 0 0 0 1.5px var(--gold-300), 0 0 18px rgba(245, 207, 114, .25); }
+@media (prefers-reduced-motion: reduce) { .standings, .st, .voters.bump, .voters__dot { animation: none; } }

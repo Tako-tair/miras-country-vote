@@ -392,6 +392,10 @@ app.get('/api/me', (req, res) => {
     now: Date.now(),
     stage: settings.stage,
     winners: rv.active && rv.final ? rv.winners : null,
+    // полная таблица — только после объявления победителя
+    standings: rv.active && rv.final ? settings.results.table.map((e) => ({ id: e.id, count: e.count, rank: e.rank })) : null,
+    // сколько человек уже проголосовало (это число и так видно на большом экране)
+    voters: settings.stage === 'vote' ? db.totals().total : null,
     teams: teamsPublic(),
     config: publicConfig(),
   });
@@ -441,7 +445,7 @@ app.post('/api/register', limit('reg', 1500, 60 * 1000), sameOrigin, (req, res) 
   if (r.error === 'already') return res.status(409).json({ error: 'already', participant: ownPublic(r.participant), receipt: receiptFor(r.participant) });
   if (r.error) return err(res, 409, r.error);
   announce(r.participant);
-  res.json({ ok: true, participant: ownPublic(r.participant), receipt: receiptFor(r.participant) });
+  res.json({ ok: true, participant: ownPublic(r.participant), receipt: receiptFor(r.participant), voters: db.totals().total });
 });
 
 /* Вход администратора */

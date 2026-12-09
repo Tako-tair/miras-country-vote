@@ -11,7 +11,8 @@ const { validateName } = require('./lib/validate');
 
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
-const PUBLIC_URL = (process.env.PUBLIC_URL || '').trim().replace(/\/+$/, '');
+// Публичный адрес сайта. На Render он берётся автоматически из RENDER_EXTERNAL_URL.
+const PUBLIC_URL = (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || '').trim().replace(/\/+$/, '');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const ROTATE = Math.max(20, Number(config.qrRotateSeconds) || 60);
 const TICKET_MS = Math.max(5, Number(config.ticketMinutes) || 30) * 60 * 1000;
@@ -316,6 +317,9 @@ function sendPage(res, file) {
 }
 
 app.use('/assets', express.static(path.join(PUBLIC_DIR, 'assets'), { maxAge: '1h', index: false, dotfiles: 'ignore' }));
+// Проверка, что сервер жив (для хостинга и «будильника» большого экрана)
+app.get('/healthz', (req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json({ ok: true }); });
+
 app.get('/favicon.ico', (req, res) => res.redirect(301, '/assets/img/favicon.svg'));
 
 app.use('/api', express.json({ limit: '4kb', strict: true }));

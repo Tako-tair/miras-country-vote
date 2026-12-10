@@ -60,6 +60,8 @@
       winner: 'Победитель', winners: 'Победители',
       milestone: (n) => plural(n, ['голос!', 'голоса!', 'голосов!']),
       cd: 'До конца голосования', cdLast: 'Последние секунды!',
+      roundN: (n) => `Раунд ${n}`,
+      roundSub: 'Новый QR-код — каждый может проголосовать ещё раз!',
     },
     kk: {
       scan: 'Камераны QR-кодқа бағыттап, дауыс бер',
@@ -81,6 +83,8 @@
       winner: 'Жеңімпаз', winners: 'Жеңімпаздар',
       milestone: () => 'дауыс!',
       cd: 'Дауыс беру аяқталуына', cdLast: 'Соңғы секундтар!',
+      roundN: (n) => `${n}-раунд`,
+      roundSub: 'Жаңа QR-код — әркім тағы бір рет дауыс бере алады!',
     },
     en: {
       scan: 'Point your camera at the QR code and vote',
@@ -102,6 +106,8 @@
       winner: 'Winner', winners: 'Winners',
       milestone: () => 'votes!',
       cd: 'Voting closes in', cdLast: 'Final seconds!',
+      roundN: (n) => `Round ${n}`,
+      roundSub: 'New QR code — everyone can vote once more!',
     },
   };
 
@@ -109,7 +115,7 @@
     config: null,
     teams: [],
     teamById: new Map(),
-    subjects: new Map(),
+    round: 1,
     settings: { open: true, stage: 'vote', lang: 'auto', auto: false },
     totals: { total: 0, students: 0, teachers: 0 },
     shown: { total: 0, students: 0, teachers: 0 },
@@ -146,14 +152,10 @@
     return ((p[0] || '').charAt(0) + (p[1] || '').charAt(0)).toUpperCase();
   }
   function groupLabel(p) {
-    if (p.role === 'teacher') {
-      const s = S.subjects.get(p.group);
-      return s ? s.name[S.lang] || s.name.ru : p.group;
-    }
-    return p.group;
+    return p.role === 'teacher' ? tr().teacher : p.group;
   }
   function subLine(p) {
-    return `${groupLabel(p)} · ${p.role === 'teacher' ? tr().teacher : tr().student}`;
+    return p.role === 'teacher' ? tr().teacher : `${p.group} · ${tr().student}`;
   }
   function u() {
     return Math.min(window.innerHeight / 100, window.innerWidth * 0.005625);
@@ -226,10 +228,15 @@
       (i < perCol ? left : right).append(row);
       S.rows.set(t.id, { row, name, box });
     });
-    if (perCol > 5) {
-      const h = `calc(var(--u) * ${(11.6 * 5 / perCol).toFixed(2)})`;
-      document.querySelectorAll('.col .team').forEach((r) => r.style.setProperty('--team-h', h));
-    }
+    // много стран — строки ниже, флаги и шрифт меньше (до 10 строк в колонке)
+    const view = $('#viewVote');
+    const gap = perCol > 7 ? 0.8 : perCol > 5 ? 1.1 : 1.6;
+    const h = Math.min(12.2, (68 - (perCol - 1) * gap) / perCol);
+    const k = h / 12.2;
+    view.style.setProperty('--team-h', `calc(var(--u) * ${h.toFixed(2)})`);
+    view.style.setProperty('--cg', gap);
+    view.style.setProperty('--s', Math.min(1, k * 1.08).toFixed(3));
+    view.style.setProperty('--sf', Math.max(0.72, Math.min(1, k * 1.15)).toFixed(3));
   }
 
   function renderRowNames() {
@@ -414,7 +421,8 @@
     $('#soonTxt').textContent = tr().soon;
     $('#cdLabel').textContent = tr().cd;
     if (CD.final) $('#f10txt').textContent = tr().cdLast;
-    $('#feedLabel').textContent = tr().feed;
+    $('#feedLabel').textContent = S.round > 1 ? `${tr().roundN(S.round)} · ${tr().feed}` : tr().feed;
+    renderRound();
     renderTotalTexts();
     renderRowNames();
     renderFeed();
@@ -541,6 +549,7 @@
     const before = S.shown.total;
     setTotals(v.totals, !quiet);
     pushFeed(v);
+    if (S.mode === 'vote') launchStar();
     if (!quiet) {
       const r = $('#total').getBoundingClientRect();
       burst(r.left + r.width / 2, r.top + r.height / 2, '#F5CF72', 60);
@@ -603,7 +612,14 @@
     board.textContent = '';
     S.slots = [];
     const n = S.teams.length;
-    board.style.setProperty('--rows', String(Math.ceil(n / 2)));
+    const rows = Math.ceil(n / 2);
+    board.style.setProperty('--rows', String(rows));
+    const bg = rows > 7 ? 0.9 : rows > 5 ? 1.3 : 1.8;
+    const rowH = (78 - (rows - 1) * bg) / rows;
+    const bs = Math.min(1, rowH / 12.5);
+    board.style.setProperty('--bg', bg);
+    board.style.setProperty('--bs', bs.toFixed(3));
+    board.style.setProperty('--bsf', Math.max(0.7, Math.min(1, bs * 1.1)).toFixed(3));
     for (let i = 0; i < n; i++) {
       const slot = el('div', 'slot is-q');
       slot.style.setProperty('--i', String(i));
@@ -841,6 +857,8 @@
     burst(cr.left + cr.width / 2, cr.top + cr.height * 0.35, color, isFinal ? 220 : big ? 140 : 90);
     hit();
     if (isFinal) { fanfare(); rain(fast ? 3000 : 10000, color); }
+    // сколько голосов — столько звёзд с флагом страны взлетает вверх
+    entries.forEach((e) => flagStars(S.teamById.get(e.id), e.count, fast ? 900 : isFinal ? 2600 : big ? 2200 : 1300));
     const cnt = entries[0].count;
     R.count.querySelector('span').textContent = lang.votes(cnt);
     R.count.querySelector('b').style.minWidth = String(cnt).length * 0.8 + 'em';
@@ -1028,6 +1046,7 @@
       if (acc >= 33 && !document.hidden) { // ~30 кадров/с, экономно для ноутбука
         const W = cv.clientWidth, H = cv.clientHeight;
         ctx.clearRect(0, 0, W, H);
+        drawSky(ctx, W, H, acc);
         for (const p of parts) {
           p.ph += p.sp * acc;
           p.y -= p.vy * acc;
@@ -1152,6 +1171,248 @@
 
   /* ═════════════ демо и репетиция (только на этом экране, в базу не попадают) ═════════════ */
 
+  /* ═════════════ звёзды голосов ═════════════
+     Каждый голос — золотая звезда (страна не раскрывается). Она поднимается снизу вверх
+     петлями-овалами с лёгким сносом в сторону и остаётся сиять наверху — «звёздное небо» растёт.
+     В церемонии: сколько голосов у страны — столько звёзд с её флагом взлетает вверх. */
+  const reducedMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const FS = { cv: $('#flyStars'), ctx: null, list: [], running: false, sky: [] };
+  FS.ctx = FS.cv.getContext('2d');
+  const SKY_MAX = 700;
+  const flagImgs = new Map();
+  function flagImage(t) {
+    let i = flagImgs.get(t.flag);
+    if (!i) { i = new Image(); i.decoding = 'async'; i.src = flagUrl(t); flagImgs.set(t.flag, i); }
+    return i;
+  }
+  function skyStar() {
+    // наверху гуще, ниже — реже
+    return { x: 0.01 + Math.random() * 0.98, y: 0.008 + Math.pow(Math.random(), 1.6) * 0.15, r: 0.55 + Math.random() * 0.75, ph: Math.random() * 6.28, sp: 0.0012 + Math.random() * 0.002 };
+  }
+  // «небо» = все голоса (кроме звёзд, которые ещё летят)
+  function setSky(total) {
+    const flying = FS.list.filter((s) => s.kind === 'gold').length;
+    const want = Math.max(0, Math.min(SKY_MAX, total - flying));
+    while (FS.sky.length > want) FS.sky.pop();
+    while (FS.sky.length < want) FS.sky.push(skyStar());
+  }
+  function avoidRect() {
+    if (S.mode === 'results') return R.box.hidden ? null : R.card.getBoundingClientRect();
+    const q = $('#qrBox .qr__frame');
+    return q ? q.getBoundingClientRect() : null;
+  }
+  function laneX(rect, W, margin) {
+    if (!rect) return W * (0.05 + Math.random() * 0.9);
+    const a = [W * 0.025, rect.left - margin];
+    const b = [rect.right + margin, W * 0.975];
+    const la = Math.max(0, a[1] - a[0]);
+    const lb = Math.max(0, b[1] - b[0]);
+    if (la + lb <= 0) return Math.random() < 0.5 ? W * 0.03 : W * 0.97;
+    const k = Math.random() * (la + lb);
+    return k < la ? a[0] + k : b[0] + (k - la);
+  }
+  function inLane(x, rect, W, margin) {
+    if (!rect) return Math.max(W * 0.02, Math.min(W * 0.98, x));
+    if (x < (rect.left + rect.right) / 2) return Math.max(W * 0.02, Math.min(rect.left - margin, x));
+    return Math.min(W * 0.98, Math.max(rect.right + margin, x));
+  }
+  function makeStar(kind, team, opts = {}) {
+    const W = FS.cv.clientWidth;
+    const H = FS.cv.clientHeight;
+    const k = u() / 10.8;
+    const Ry = Math.max(46, H * 0.052) * (0.85 + Math.random() * 0.35);
+    const Rx = Ry * (1.15 + Math.random() * 0.5); // петли — овалы, шире, чем выше
+    const margin = Rx + 18 * k;
+    const rect = avoidRect();
+    const x0 = laneX(rect, W, margin);
+    const drift = (Math.random() < 0.5 ? -1 : 1) * W * (0.03 + Math.random() * 0.06);
+    const gold = kind === 'gold';
+    const sky = gold ? skyStar() : null;
+    return {
+      kind, team,
+      img: team ? flagImage(team) : null,
+      color: team ? team.color : '#F5CF72',
+      x0, y0: H + 30 * k,
+      xs: inLane(x0 + drift, rect, W, margin),
+      ys: gold ? sky.y * H : -60 * k,
+      sky,
+      Rx, Ry,
+      loops: (gold ? 2.6 : 2) + Math.random() * 1.2,
+      dir: Math.random() < 0.5 ? -1 : 1,
+      size: (gold ? 9 : 17) * k * (0.85 + Math.random() * 0.35),
+      spin: (Math.random() - 0.5) * 3,
+      t0: performance.now() + (opts.delay || 0),
+      dur: opts.dur || (gold ? 5200 + Math.random() * 1600 : 3600 + Math.random() * 1200),
+      trail: [],
+    };
+  }
+  function starPos(s, p) {
+    const sm = p * p * (3 - 2 * p);
+    const bx = s.x0 + (s.xs - s.x0) * sm;
+    const by = s.y0 + (s.ys - s.y0) * p;
+    const damp = p < 0.06 ? p / 0.06 : p > 0.8 ? Math.max(0, 1 - (p - 0.8) / 0.2) : 1;
+    const a = p * s.loops * Math.PI * 2;
+    return [bx + s.dir * Math.sin(a) * s.Rx * damp, by - (1 - Math.cos(a)) * s.Ry * damp];
+  }
+  function launchStar() {
+    if (document.hidden || reducedMotion || FS.list.length > 90) return; // небо пополнит setSky
+    FS.list.push(makeStar('gold', null));
+    kickStars();
+  }
+  function flagStars(team, count, spread) {
+    if (!team || !count || reducedMotion) return;
+    const n = Math.min(count, 70);
+    for (let i = 0; i < n; i++) FS.list.push(makeStar('flag', team, { delay: (i / n) * spread + Math.random() * 120 }));
+    kickStars();
+  }
+  function kickStars() {
+    if (!FS.running) { FS.running = true; requestAnimationFrame(starLoop); }
+  }
+  function starPath(ctx, r) {
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const rr = i % 2 ? r * 0.46 : r;
+      const a = (i * Math.PI) / 5 - Math.PI / 2;
+      ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    ctx.closePath();
+  }
+  function drawGold(ctx, s, x, y, rot, alpha) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(x, y);
+    ctx.rotate(rot);
+    ctx.shadowColor = 'rgba(255, 214, 120, .95)';
+    ctx.shadowBlur = s.size * 2.2;
+    const g = ctx.createRadialGradient(0, -s.size * 0.2, 0, 0, 0, s.size);
+    g.addColorStop(0, '#FFFBEA');
+    g.addColorStop(0.45, '#FFE08A');
+    g.addColorStop(1, '#E9B949');
+    ctx.fillStyle = g;
+    starPath(ctx, s.size);
+    ctx.fill();
+    ctx.restore();
+  }
+  function drawFlag(ctx, s, x, y, rot, alpha) {
+    const r = s.size;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(x, y);
+    ctx.rotate(rot * 0.35);
+    ctx.shadowColor = s.color;
+    ctx.shadowBlur = r * 1.4;
+    ctx.fillStyle = s.color;
+    starPath(ctx, r * 1.12);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    starPath(ctx, r);
+    ctx.save();
+    ctx.clip();
+    if (s.img && s.img.complete && s.img.naturalWidth) ctx.drawImage(s.img, -r * 1.34, -r, r * 2.68, r * 2);
+    else { ctx.fillStyle = s.color; ctx.fillRect(-r, -r, r * 2, r * 2); }
+    ctx.restore();
+    ctx.lineWidth = Math.max(1.5, r * 0.12);
+    ctx.strokeStyle = '#FFE08A';
+    starPath(ctx, r);
+    ctx.stroke();
+    ctx.restore();
+  }
+  function starLoop(now) {
+    const ctx = FS.ctx;
+    const W = FS.cv.clientWidth;
+    const H = FS.cv.clientHeight;
+    ctx.clearRect(0, 0, W, H);
+    const keep = [];
+    for (const s of FS.list) {
+      const p = (now - s.t0) / s.dur;
+      if (p < 0) { keep.push(s); continue; }
+      if (p >= 1) {
+        if (s.kind === 'gold') {
+          FS.sky.push(s.sky);
+          if (FS.sky.length > SKY_MAX) FS.sky.splice((Math.random() * FS.sky.length) | 0, 1);
+          s.sky.flash = 1;
+        }
+        continue;
+      }
+      keep.push(s);
+      const [x, y] = starPos(s, p);
+      s.trail.push(x, y);
+      if (s.trail.length > 36) s.trail.splice(0, 2);
+      const alpha = s.kind === 'gold' ? Math.min(1, p * 8) : Math.min(1, p * 6, (1 - p) * 5);
+      // светящийся след
+      const tl = s.trail.length / 2;
+      for (let i = 0; i < tl - 1; i++) {
+        const a = (i / tl) * 0.55 * alpha;
+        ctx.globalAlpha = a;
+        ctx.fillStyle = s.kind === 'flag' ? s.color : '#FFE7A3';
+        ctx.beginPath();
+        ctx.arc(s.trail[i * 2], s.trail[i * 2 + 1], s.size * (0.12 + (i / tl) * 0.3), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      const rot = s.spin * p * Math.PI;
+      if (s.kind !== 'flag') drawGold(ctx, s, x, y, rot, alpha);
+      else drawFlag(ctx, s, x, y, rot, alpha);
+    }
+    FS.list = keep;
+    if (FS.list.length) requestAnimationFrame(starLoop);
+    else { FS.running = false; ctx.clearRect(0, 0, W, H); }
+  }
+  // небо из звёзд рисуется на фоновом холсте вместе с блёстками
+  function drawSky(ctx, W, H, dt) {
+    for (const st of FS.sky) {
+      st.ph += st.sp * dt;
+      let a = 0.45 + 0.55 * Math.pow((Math.sin(st.ph) + 1) / 2, 2);
+      let r = st.r * u() * 0.42;
+      if (st.flash) { a = 1; r *= 1 + st.flash * 2.5; st.flash = Math.max(0, st.flash - dt / 700); }
+      const x = st.x * W;
+      const y = st.y * H;
+      ctx.globalAlpha = a;
+      ctx.fillStyle = '#FFE39A';
+      ctx.beginPath();
+      ctx.moveTo(x, y - r * 2.2); ctx.quadraticCurveTo(x, y, x + r * 2.2, y);
+      ctx.quadraticCurveTo(x, y, x, y + r * 2.2); ctx.quadraticCurveTo(x, y, x - r * 2.2, y);
+      ctx.quadraticCurveTo(x, y, x, y - r * 2.2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /* ═════════════ раунды ═════════════ */
+  function renderRound() {
+    const tag = $('#roundTag');
+    tag.hidden = S.round <= 1 || S.mode === 'results';
+    tag.textContent = tr().roundN(S.round);
+  }
+  function renderFeedLabel() {
+    $('#feedLabel').textContent = S.round > 1 ? `${tr().roundN(S.round)} · ${tr().feed}` : tr().feed;
+    renderRound();
+  }
+  async function showRound(n) {
+    const box = $('#rover');
+    $('#roverTitle').textContent = tr().roundN(n);
+    $('#roverSub').textContent = tr().roundSub;
+    box.hidden = false;
+    restart(box, 'show');
+    fanfare(true);
+    rain(3200);
+    for (let i = 0; i < 16; i++) setTimeout(launchStarBurst, 200 + i * 110);
+    await wait(4600);
+    box.classList.remove('show');
+    await wait(600);
+    if (!box.classList.contains('show')) box.hidden = true;
+  }
+  // праздничные звёзды при начале раунда (не добавляются в «небо»)
+  function launchStarBurst() {
+    if (reducedMotion || document.hidden) return;
+    const s = makeStar('gold', null, { dur: 3000 + Math.random() * 1200 });
+    s.ys = -40;
+    s.kind = 'burst';
+    s.sky = null;
+    FS.list.push(s);
+    kickStars();
+  }
+
   const DEMO_NAMES = ['Айдана Серікқызы', 'Тимур Ахметов', 'Алихан Жумабеков', 'Дана Ким', 'Арман Нурланов', 'Аружан Касымова',
     'Мирас Абдрахманов', 'Амина Оспанова', 'Даниял Сагинтаев', 'Томирис Бекова', 'Ernar Tulegenov', 'Sofia Lee', 'Нұрсұлтан Ермеков',
     'Камила Ибраимова', 'Ансар Мусин', 'Әлия Жақсыбекова'];
@@ -1170,7 +1431,7 @@
       id: 'demo-' + Math.random().toString(36).slice(2),
       name: rnd(DEMO_NAMES),
       role: teacher ? 'teacher' : 'student',
-      group: teacher ? rnd(c.subjects).id : `${rnd(c.grades)}${c.letters.length ? rnd(c.letters) : ''}`,
+      group: teacher ? '' : `${rnd(c.grades)}${c.letters.length ? rnd(c.letters) : ''}`,
       no: totals.total,
       totals,
     };
@@ -1311,6 +1572,7 @@
 
   function applySettings(s) {
     S.settings = Object.assign({}, S.settings, s);
+    if (s.round && s.round !== S.round) { S.round = s.round; renderFeedLabel(); }
     if (typeof s.now === 'number') S.offset = s.now - Date.now();
     applyOpen();
     updateCountdown();
@@ -1323,12 +1585,13 @@
     const teamsChanged = S.teams.map((t) => t.id).join() !== d.teams.map((t) => t.id).join();
     S.teams = d.teams;
     S.teamById = new Map(S.teams.map((t) => [t.id, t]));
-    S.subjects = new Map(d.config.subjects.map((s) => [s.id, s]));
     S.totals = d.totals;
+    S.round = d.settings.round || 1;
+    setSky(d.totals.total);
     S.queue = [];
     S.feed = d.voters.slice();
     // заранее загружаем флаги, чтобы «барабан» крутился без задержек
-    S.teams.forEach((t) => { const i = new Image(); i.src = flagUrl(t); });
+    S.teams.forEach((t) => flagImage(t));
     $('#label').textContent = d.config.label || '';
     if (d.config.logo) { const lg = $('#logo'); lg.src = d.config.logo; lg.hidden = false; }
     if (!S.started || teamsChanged) { buildRows(); buildBoard(); }
@@ -1379,14 +1642,48 @@
       S.queue.forEach((v) => { if (v.id === d.id) v.dead = true; });
       dropFeed(d.id);
       if (!S.busy) setTotals(d.totals, false);
+      setSky(d.totals.total);
     });
     on('reset', (d) => {
       S.totals = d.totals;
       S.queue = [];
       S.feed = [];
+      S.round = d.round || 1;
+      setSky(0);
       renderFeed();
+      renderFeedLabel();
       setTotals(d.totals, false);
     });
+    on('round', (d) => {
+      const up = d.round > S.round;
+      S.round = d.round;
+      S.totals = d.totals;
+      S.queue = [];
+      S.feed = d.voters.slice();
+      renderFeed();
+      renderFeedLabel();
+      setTotals(d.totals, false);
+      if (up && S.mode === 'vote') showRound(d.round);
+    });
+    on('totals', (d) => {
+      S.totals = d.totals;
+      if (!S.busy) setTotals(d.totals, false);
+      setSky(d.totals.total);
+    });
+    on('rename', (d) => {
+      for (const v of S.feed) if (d.ids.includes(v.id)) Object.assign(v, { name: d.name, role: d.role, group: d.group });
+      renderFeed();
+    });
+    on('teams', (d) => {
+      S.teams = d.teams;
+      S.teamById = new Map(S.teams.map((t) => [t.id, t]));
+      S.teams.forEach((t) => flagImage(t));
+      buildRows();
+      buildBoard();
+      renderRowNames();
+      [...document.querySelectorAll('.col .team')].forEach((r, i) => setTimeout(() => r.classList.add('in'), 60 + i * 70));
+    });
+    on('config', (c) => { S.config = Object.assign({}, S.config, c); });
     on('settings', (s) => applySettings(s));
     on('results', (r) => {
       S.serverRes = r;
@@ -1480,11 +1777,18 @@
   let rz;
   window.addEventListener('resize', () => {
     sizeCanvas(confCanvas, cctx);
+    sizeCanvas(FS.cv, FS.ctx);
     clearTimeout(rz);
     rz = setTimeout(() => { if (S.started) applyTexts(); }, 150);
   });
 
+  // шрифты грузятся позже первой отрисовки — длинные названия подгоняем ещё раз
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => { if (S.started) applyTexts(); }).catch(() => {});
+  }
+
   sizeCanvas(confCanvas, cctx);
+  sizeCanvas(FS.cv, FS.ctx);
   sparkles();
   connect();
   // «Будильник»: бесплатный хостинг усыпляет сайт после 15 минут без запросов.

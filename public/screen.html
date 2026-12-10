@@ -19,6 +19,8 @@
     <div class="stage__floor"></div>
     <canvas class="stage__sparkles" id="sparkles"></canvas>
   </div>
+  <!-- звёзды голосов: летят снизу вверх и остаются «звёздным небом» наверху -->
+  <canvas class="flystars" id="flyStars"></canvas>
 
   <header class="top">
     <div class="brand">
@@ -30,7 +32,7 @@
       <p id="subtitle" class="subtitle i18n"></p>
     </div>
     <div class="live" id="live">
-      <div class="live__row"><span class="live__dot"></span><span class="live__tag" id="liveTag">LIVE</span></div>
+      <div class="live__row"><span class="live__round" id="roundTag" hidden></span><span class="live__dot"></span><span class="live__tag" id="liveTag">LIVE</span></div>
       <div class="live__num" id="total">0</div>
       <div class="live__txt i18n" id="totalTxt"></div>
       <div class="live__split i18n" id="split"></div>
@@ -90,6 +92,14 @@
   </div>
 
   <div class="final10" id="final10" hidden><span class="final10__ring"></span><b id="f10num"></b><span class="final10__txt" id="f10txt"></span></div>
+  <div class="rover" id="rover" hidden>
+    <div class="rover__dim"></div>
+    <div class="rover__card">
+      <div class="rover__stars" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="rover__title" id="roverTitle"></div>
+      <div class="rover__sub" id="roverSub"></div>
+    </div>
+  </div>
   <div class="milestone" id="milestone" hidden><b id="msNum"></b><span id="msTxt"></span></div>
   <div class="fly-layer" id="flyLayer"></div>
   <canvas class="confetti" id="confetti"></canvas>

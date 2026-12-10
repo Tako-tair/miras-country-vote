@@ -1,32 +1,65 @@
-/* Панель организатора */
+/* Панель организатора: пульт, страны, голоса, участники, Excel, журнал, настройки */
 (() => {
   'use strict';
   const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   function el(tag, cls, text) {
     const e = document.createElement(tag);
     if (cls) e.className = cls;
     if (text != null) e.textContent = text;
     return e;
   }
+  function plural(n, forms) {
+    const a = Math.abs(n) % 100;
+    const b = a % 10;
+    if (a > 10 && a < 20) return forms[2];
+    if (b > 1 && b < 5) return forms[1];
+    if (b === 1) return forms[0];
+    return forms[2];
+  }
+  const VOTES = ['голос', 'голоса', 'голосов'];
+  const PEOPLE = ['человек', 'человека', 'человек'];
+
   const ERR = {
     name_invalid: 'Имя: только буквы, пробел и дефис',
     name_full: 'Нужны имя и фамилия',
     name_bad: 'Недопустимое имя',
-    name_taken: 'Человек с таким именем в этом классе / предмете уже проголосовал',
-    team_full: 'За эту страну больше нельзя голосовать',
+    name_taken: 'Человек с таким именем уже есть в списке',
+    already: 'У этого человека уже есть голос в этом раунде',
+    team_used: 'Этот человек уже голосовал за эту страну (правило «за одну страну — один раз»)',
+    team_full: 'Лимит голосов за эту страну исчерпан',
+    bad_group: 'Выберите класс из списка',
+    bad_round: 'Такого раунда нет',
     bad_request: 'Проверьте поля',
-    rate: 'Слишком много запросов',
+    rate: 'Слишком много запросов, подождите немного',
     auth: 'Сессия истекла — войдите снова',
     no_votes: 'Пока нет ни одного голоса',
-    results_active: 'Сначала вернитесь к голосованию',
+    results_active: 'Идёт церемония результатов — сначала вернитесь к голосованию',
     not_started: 'Церемония ещё не начата',
+    round_empty: 'В этом раунде ещё никто не голосовал — новый раунд пока не нужен',
+    round_has_votes: 'В этом раунде уже есть голоса — отменить его нельзя',
+    no_round: 'Это первый раунд',
+    too_many: 'Больше 20 стран на экран не помещается',
+    too_few: 'На экране должно остаться хотя бы 2 страны',
+    has_votes: 'За эту страну уже голосовали — сначала перенесите или удалите её голоса',
+    exists: 'Эта страна уже есть в списке',
+    bad_flag: 'Неизвестная страна',
+    bad_name: 'Название на русском не может быть пустым',
+    bad_color: 'Неверный цвет',
+    bad_classes: 'Выберите хотя бы одну параллель',
+    not_found: 'Запись не найдена — обновите страницу',
+    confirm: 'Не подтверждено',
   };
+  const errText = (r, fallback) => ERR[r && r.data && r.data.error] || fallback || 'Не получилось';
 
   let S = null;
-  let seen = new Set();
-  let first = true;
-  let reveal = false; // показывать ли голоса по странам (по умолчанию скрыты — вдруг экран ноутбука виден залу)
+  let tab = 'control';
+  let reveal = false; // показывать ли, кто за кого голосовал (по умолчанию скрыто — вдруг экран ноутбука виден залу)
+  let catalog = null;
+  let lastRound = null;
+  const prevStat = {};
 
+  /* ───────── сеть ───────── */
   async function api(path, body) {
     const opt = { method: body ? 'POST' : 'GET', cache: 'no-store', headers: {} };
     if (body) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
@@ -37,50 +70,167 @@
     return { ok: r.ok, status: r.status, data: j };
   }
 
-  function toast(msg) {
+  function toast(msg, bad) {
     const t = $('#toast');
     t.textContent = msg;
+    t.classList.toggle('bad', !!bad);
     t.hidden = false;
+    t.style.animation = 'none';
+    void t.offsetWidth;
+    t.style.animation = '';
     clearTimeout(toast._t);
-    toast._t = setTimeout(() => { t.hidden = true; }, 2600);
+    toast._t = setTimeout(() => { t.hidden = true; }, bad ? 4200 : 2600);
   }
 
-  const team = (id) => S.teams.find((x) => x.id === id) || { id, name: { ru: id }, flag: id, color: '#F5CF72' };
-  const teamName = (id) => team(id).name.ru;
-  function groupText(p) {
-    if (p.role === 'teacher') {
-      const s = S.config.subjects.find((x) => x.id === p.group);
-      return 'Учитель · ' + (s ? s.name.ru : p.group);
-    }
-    return 'Ученик · ' + p.group;
+  /* Красивое окно подтверждения вместо confirm() / prompt() */
+  function ask({ title, text, ok = 'Да', danger = false, input = null }) {
+    const d = $('#dlgAsk');
+    $('#askTitle').textContent = title;
+    $('#askText').textContent = text || '';
+    $('#askText').hidden = !text;
+    $('#askOk').textContent = ok;
+    d.classList.toggle('dlg--danger', danger);
+    const inp = $('#askInput');
+    inp.hidden = !input;
+    inp.value = '';
+    inp.placeholder = input || '';
+    return new Promise((resolve) => {
+      const done = () => {
+        d.removeEventListener('close', done);
+        if (d.returnValue !== 'ok') return resolve(false);
+        resolve(input ? inp.value.trim() : true);
+      };
+      d.addEventListener('close', done);
+      d.returnValue = '';
+      d.showModal();
+      (input ? inp : $('#askOk')).focus();
+    });
   }
-  function flagImg(id) {
+
+  /* ───────── помощники ───────── */
+  const team = (id) => (S && S.teams.find((x) => x.id === id)) || { id, name: { ru: id || '—' }, flag: 'xx', color: '#F5CF72', count: 0, byRound: {} };
+  const teamName = (id) => team(id).name.ru;
+  const flagSrc = (flag) => `/assets/flags/${encodeURIComponent(flag)}.svg`;
+  function flagImg(src) {
     const img = new Image();
-    img.src = `/assets/flags/${encodeURIComponent(team(id).flag)}.svg`;
+    img.src = src;
     img.alt = '';
+    img.loading = 'lazy';
+    img.decoding = 'async';
     return img;
   }
+  const groupText = (p) => (p.role === 'teacher' ? 'Учитель' : p.group || '—');
+  const today = () => new Date().toDateString();
+  function fmtTime(at) {
+    const d = new Date(at);
+    const t = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    if (d.toDateString() === today()) return t;
+    return d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' }) + ' ' + t.slice(0, 5);
+  }
+  const norm = (s) => String(s || '').toLowerCase().replace(/ё/g, 'е').trim();
+  const stage = () => (S ? S.settings.stage : 'vote');
+  const locked = () => stage() !== 'vote';
+  const roundsCount = () => (S ? S.settings.round : 1);
 
+  // перерисовку таблицы откладываем, пока в ней открыт выпадающий список
+  const pending = new Set();
+  function busy(box) {
+    const a = document.activeElement;
+    return a && box.contains(a) && (a.tagName === 'SELECT' || a.tagName === 'INPUT');
+  }
+  function guard(box, fn) {
+    if (busy(box)) {
+      if (!pending.has(fn)) {
+        pending.add(fn);
+        box.addEventListener('focusout', () => setTimeout(() => { pending.delete(fn); fn(); }, 60), { once: true });
+      }
+      return;
+    }
+    fn();
+  }
+
+  /* ───────── загрузка ───────── */
   async function load() {
     const r = await api('/api/admin/state');
     if (!r.ok) return;
     S = r.data;
+    S.byId = new Map(S.people.map((p) => [p.id, p]));
+    S.votes = [];
+    for (const p of S.people) for (const v of p.votes) S.votes.push(Object.assign({ person: p }, v));
+    S.votes.sort((a, b) => b.at - a.at || b.no - a.no);
     render();
   }
 
   function render() {
+    document.body.classList.toggle('secret', !reveal);
+    $('#eyeTxt').textContent = reveal ? 'Скрыть голоса' : 'Показать голоса';
     $('#label').textContent = S.config.label || '';
-    const st = S.settings;
-    const results = st.stage === 'results';
+    renderStats();
+    $('#tcTeams').textContent = String(S.teams.length);
+    $('#tcVotes').textContent = S.votes.length ? String(S.votes.length) : '';
+    $('#tcPeople').textContent = S.people.length ? String(S.people.length) : '';
+    renderControl();
+    renderTab();
+  }
+  function renderTab() {
+    if (tab === 'teams') renderTeams();
+    else if (tab === 'votes') renderVotes();
+    else if (tab === 'people') renderPeople();
+    else if (tab === 'excel') renderExcel();
+    else if (tab === 'log') renderLog();
+    else if (tab === 'settings') renderSettings();
+  }
 
-    // цифры
-    $('#stTotal').textContent = String(S.totals.total);
-    $('#stStudents').textContent = String(S.totals.students);
-    $('#stTeachers').textContent = String(S.totals.teachers);
+  function setStat(id, value) {
+    const b = $(id);
+    const v = String(value);
+    if (b.textContent === v) return;
+    b.textContent = v;
+    if (prevStat[id] != null) { b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }
+    prevStat[id] = v;
+  }
+  function renderStats() {
+    const t = S.totals;
+    const st = S.settings;
+    setStat('#stTotal', t.total);
+    setStat('#stRound', t.round || 0);
+    $('#stRoundLbl').textContent = `в раунде ${st.round}`;
+    setStat('#stPeople', t.people);
+    setStat('#stStudents', t.students);
+    setStat('#stTeachers', t.teachers);
+    const results = st.stage === 'results';
     $('#stStage').textContent = results ? 'Итоги' : st.open ? 'Голосуют' : 'Пауза';
     $('.stat--stage').dataset.state = results ? 'results' : st.open ? 'open' : 'closed';
+  }
 
-    // приём голосов
+  /* ───────── вкладки ───────── */
+  const TABS = ['control', 'teams', 'votes', 'people', 'excel', 'log', 'settings'];
+  function showTab(name, push) {
+    if (!TABS.includes(name)) name = 'control';
+    tab = name;
+    for (const b of $$('#tabs button')) {
+      const on = b.dataset.tab === name;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', String(on));
+    }
+    for (const t of TABS) $('#pane-' + t).hidden = t !== name;
+    if (push && location.hash !== '#' + name) history.replaceState(null, '', '#' + name);
+    try { sessionStorage.setItem('adminTab', name); } catch (_) { /* */ }
+    if (S) renderTab();
+    const btn = $(`#tabs button[data-tab="${name}"]`);
+    if (btn && btn.scrollIntoView) btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  $('#tabs').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (b) showTab(b.dataset.tab, true);
+  });
+  window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
+
+  /* ═════════ ПУЛЬТ ═════════ */
+  let clock = 0;
+  function renderControl() {
+    const st = S.settings;
+    const results = st.stage === 'results';
     const open = !!st.open;
     $('#open').classList.toggle('on', open);
     $('#open').setAttribute('aria-checked', String(open));
@@ -95,21 +245,67 @@
     const local = /\/\/(localhost|127\.|\[::1\])/.test(S.joinBase);
     $('#joinWarn').hidden = !local;
     $('#joinWarn').textContent = 'Телефоны не смогут открыть localhost. Подключите ноутбук к той же Wi-Fi сети, что и телефоны, или задайте PUBLIC_URL (см. README).';
-
+    renderRounds();
     renderCeremony();
     renderBars();
-
-    // форма добавления
-    const teamSel = $('#addTeam');
-    if (!teamSel.options.length) {
-      for (const t of S.teams) teamSel.append(new Option(t.name.ru, t.id));
-      fillGroups();
-    }
-    renderRows();
-    renderLog();
   }
 
-  /* ── церемония ── */
+  function renderRounds() {
+    const st = S.settings;
+    const inRound = S.totals.round || 0;
+    const no = $('#rNo');
+    no.textContent = String(st.round);
+    if (lastRound != null && lastRound !== st.round) {
+      const box = no.parentElement;
+      box.classList.remove('pop'); void box.offsetWidth; box.classList.add('pop');
+    }
+    lastRound = st.round;
+    $('#rVotes').textContent = String(inRound);
+    $('#rVotesLbl').textContent = `${plural(inRound, VOTES)} в этом раунде`;
+    $('#rHint').textContent = st.round > 1
+      ? 'Каждый может проголосовать ещё раз — по новому QR-коду на экране.'
+      : 'Когда все проголосуют, можно начать второй раунд: появится новый QR-код.';
+    const list = $('#rList');
+    list.textContent = '';
+    if (S.rounds.length > 1) {
+      for (const r of S.rounds) {
+        const c = el('span', 'rchip' + (r.no === st.round ? ' cur' : ''));
+        c.append(`Раунд ${r.no} · `, el('b', null, String(r.total)));
+        c.title = 'Начат в ' + fmtTime(r.at);
+        list.append(c);
+      }
+    }
+    const btn = $('#rNext');
+    btn.textContent = `Начать раунд ${st.round + 1} — новый QR-код`;
+    btn.disabled = st.stage !== 'vote' || inRound === 0;
+    btn.title = inRound === 0 ? 'В этом раунде ещё никто не голосовал' : '';
+    $('#rPrev').hidden = !(st.round > 1 && inRound === 0 && st.stage === 'vote');
+    $('#rPrev').textContent = `Отменить раунд ${st.round} (он пустой) и вернуться к раунду ${st.round - 1}`;
+    $('#rRule').textContent = st.uniqueTeam ? ' За одну и ту же страну человек может проголосовать только один раз за всё мероприятие.' : '';
+  }
+  $('#rNext').addEventListener('click', async () => {
+    const n = S.settings.round + 1;
+    const ok = await ask({
+      title: `Начать раунд ${n}?`,
+      text: `На большом экране появится новый QR-код и анимация «Раунд ${n}». Каждый сможет проголосовать ещё раз. Голоса раунда ${n - 1} сохранятся и войдут в общий итог.`,
+      ok: `Начать раунд ${n}`,
+    });
+    if (!ok) return;
+    const r = await api('/api/admin/round', { action: 'next' });
+    if (!r.ok) return toast(errText(r), true);
+    toast(`Раунд ${n} начался!`);
+    load();
+  });
+  $('#rPrev').addEventListener('click', async () => {
+    const n = S.settings.round;
+    const ok = await ask({ title: `Отменить раунд ${n}?`, text: `В нём нет голосов. Вернётся раунд ${n - 1} и его QR-код.`, ok: 'Отменить раунд' });
+    if (!ok) return;
+    const r = await api('/api/admin/round', { action: 'prev' });
+    if (!r.ok) return toast(errText(r), true);
+    load();
+  });
+
+  // церемония
   function nextUp() {
     const r = S.results;
     if (!r) return null;
@@ -123,6 +319,7 @@
     $('#cerIdle').hidden = !!results;
     $('#cerRun').hidden = !results;
     $('#ceremony').classList.toggle('is-running', !!results);
+    $('#pane-control').classList.toggle('is-results', !!results);
     if (!results) {
       $('#cerStatus').textContent = '';
       $('#cerStart').disabled = !S.totals.total;
@@ -141,7 +338,7 @@
       box.append(el('span', 'cer-next__lbl', isFinal ? 'Дальше — победитель:' : `Дальше — ${nx[0].rank} место:`));
       for (const e of nx) {
         const chip = el('span', 'cer-next__team');
-        chip.append(flagImg(e.id), el('b', null, teamName(e.id)), el('em', null, `${e.count} гол.`));
+        chip.append(flagImg(flagSrc(team(e.id).flag)), el('b', null, teamName(e.id)), el('em', null, `${e.count} ${plural(e.count, VOTES)}`));
         box.append(chip);
       }
     } else {
@@ -155,136 +352,56 @@
     $('#cerAuto').classList.toggle('on', !!S.settings.auto);
     $('#cerAuto').textContent = S.settings.auto ? '❚❚ Пауза' : '▶ Авто';
   }
-
-  async function results(action, confirmText) {
-    if (confirmText && !confirm(confirmText)) return;
+  async function results(action, confirm) {
+    if (confirm && !(await ask(confirm))) return;
     const r = await api('/api/admin/results', { action });
-    if (!r.ok) return toast(ERR[r.data.error] || 'Не получилось');
+    if (!r.ok) return toast(errText(r), true);
     load();
   }
+  $('#cerStart').addEventListener('click', () => results('start', { title: 'Начать объявление результатов?', text: 'Приём голосов закроется, большой экран переключится на табло итогов. Итог — сумма голосов всех раундов.', ok: 'Начать церемонию' }));
+  $('#cerNextBtn').addEventListener('click', () => results('next'));
+  $('#cerPrev').addEventListener('click', () => results('prev'));
+  $('#cerAll').addEventListener('click', () => results('all', { title: 'Показать все места сразу?', text: 'Включая победителя.', ok: 'Показать всё' }));
+  $('#cerAuto').addEventListener('click', () => results('auto'));
+  $('#cerRestart').addEventListener('click', () => results('start', { title: 'Начать церемонию заново?', text: 'Итоги будут пересчитаны по текущим голосам, все места снова скроются.', ok: 'Заново' }));
+  $('#cerStop').addEventListener('click', () => results('stop', { title: 'Вернуться к голосованию?', text: 'Табло итогов исчезнет с большого экрана. Приём голосов останется закрытым — откройте его переключателем, если нужно.', ok: 'Вернуться' }));
 
-  /* ── голоса по странам ── */
+  // голоса по странам: полоса делится на раунды
   function renderBars() {
-    document.body.classList.toggle('secret', !reveal);
-    $('#eye').textContent = reveal ? 'Скрыть голоса' : 'Показать голоса';
+    const R = S.rounds.length || 1;
     const max = Math.max(1, ...S.teams.map((t) => t.count));
     const bars = $('#bars');
     bars.textContent = '';
     S.teams.slice().sort((a, b) => b.count - a.count).forEach((t) => {
       const row = el('div', 'bar');
       const track = el('div', 'bar__track');
-      const fill = el('div', 'bar__fill');
-      fill.style.width = (t.count / max) * 100 + '%';
-      fill.style.setProperty('--c', t.color);
-      track.append(fill);
-      row.append(flagImg(t.id), el('div', 'bar__name', t.name.ru), track, el('div', 'bar__num', String(t.count)));
+      for (let r = 1; r <= R; r++) {
+        const n = t.byRound[r] || 0;
+        if (!n) continue;
+        const seg = el('div', 'bar__seg');
+        seg.style.width = (n / max) * 100 + '%';
+        seg.style.setProperty('--c', t.color);
+        seg.style.opacity = String(R > 1 ? 0.45 + 0.55 * (r / R) : 1);
+        seg.title = `Раунд ${r}: ${n}`;
+        track.append(seg);
+      }
+      row.append(flagImg(flagSrc(t.flag)), el('div', 'bar__name', t.name.ru), track, el('div', 'bar__num', String(t.count)));
       bars.append(row);
     });
-  }
-
-  function fillGroups() {
-    const sel = $('#addGroup');
-    const prev = sel.value;
-    sel.textContent = '';
-    if ($('#addRole').value === 'teacher') {
-      for (const s of S.config.subjects) sel.append(new Option(s.name.ru, s.id));
-    } else {
-      for (const g of S.config.grades) {
-        if (S.config.letters.length) for (const l of S.config.letters) sel.append(new Option(`${g}${l}`, `${g}${l}`));
-        else sel.append(new Option(String(g), String(g)));
+    const lg = $('#legend');
+    lg.textContent = '';
+    if (R > 1) {
+      for (let r = 1; r <= R; r++) {
+        const s = el('span');
+        const i = el('i');
+        i.style.opacity = String(0.45 + 0.55 * (r / R));
+        s.append(i, `Раунд ${r}`);
+        lg.append(s);
       }
-    }
-    if ([...sel.options].some((o) => o.value === prev)) sel.value = prev;
-  }
-
-  /* ── список голосов ── */
-  function renderRows() {
-    const q = $('#search').value.trim().toLowerCase();
-    const list = S.participants
-      .slice()
-      .sort((a, b) => b.at - a.at)
-      .filter((p) => !q || `${p.no} ${p.name} ${groupText(p)}`.toLowerCase().includes(q));
-    $('#count').textContent = q ? `${list.length} из ${S.participants.length}` : String(S.participants.length);
-    const body = $('#rows');
-    body.textContent = '';
-    $('#empty').hidden = S.participants.length > 0;
-    for (const p of list.slice(0, 500)) {
-      const tr = el('tr');
-      if (!first && !seen.has(p.id)) tr.classList.add('fresh');
-      const time = new Date(p.at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      const nameTd = el('td', 'name', p.name);
-      if (p.via === 'admin') nameTd.append(el('span', 'tag', 'вручную'));
-      const sel = el('select');
-      for (const t of S.teams) sel.append(new Option(t.name.ru, t.id));
-      sel.value = p.teamId;
-      sel.addEventListener('change', async () => {
-        if (!confirm(`Изменить голос «${p.name}» на «${teamName(sel.value)}»?`)) { sel.value = p.teamId; return; }
-        const r = await api('/api/admin/move', { id: p.id, teamId: sel.value });
-        toast(r.ok ? 'Голос изменён' : 'Не удалось изменить');
-      });
-      const del = el('button', 'del', 'Удалить');
-      del.type = 'button';
-      del.addEventListener('click', async () => {
-        if (!confirm(`Удалить голос «${p.name}»? Этот человек сможет проголосовать заново.`)) return;
-        const r = await api('/api/admin/remove', { id: p.id });
-        toast(r.ok ? 'Голос удалён' : 'Не удалось удалить');
-      });
-      const tdSel = el('td', 'vote secret-box'); tdSel.append(sel);
-      const tdDel = el('td'); tdDel.append(del);
-      tr.append(el('td', 'no', String(p.no)), el('td', 'time', time), nameTd, el('td', null, groupText(p)), tdSel, tdDel);
-      body.append(tr);
-    }
-    seen = new Set(S.participants.map((p) => p.id));
-    first = false;
-  }
-
-  /* ── журнал ── */
-  const ACTIONS = {
-    'results:start': 'Начата церемония результатов',
-    'results:next': 'Открыто следующее место',
-    'results:prev': 'Шаг церемонии назад',
-    'results:all': 'Показаны все места',
-    'results:auto': 'Авто-режим церемонии переключён',
-    'results:auto-step': 'Авто: открыто следующее место',
-    'results:stop': 'Возврат к голосованию',
-    backup: 'Резервная копия базы',
-    'timer-closed': 'Таймер: время вышло, приём голосов закрыт',
-    export: 'Выгрузка CSV',
-  };
-  function logText(e) {
-    const i = e.info || {};
-    switch (e.type) {
-      case 'vote': return `Голос №${i.no || '?'}: ${i.name || ''}${i.via === 'admin' ? ' (вручную)' : ''}`;
-      case 'remove': return `Удалён голос: ${i.name || ''}`;
-      case 'move': return `Изменён голос: ${i.name || ''}`;
-      case 'reset': return 'Сброс: голоса перенесены в архив';
-      case 'restore': return `Сервер перезапустился — восстановлено голосов: ${i.n || 0}`;
-      case 'login': return 'Вход в панель';
-      case 'login-failed': return 'Неверный пароль';
-      case 'admin':
-        if (i.action === 'settings') {
-          const parts = [];
-          if ('open' in i) parts.push(i.open ? 'приём голосов открыт' : 'приём голосов закрыт');
-          if ('lang' in i) parts.push(`язык экрана: ${i.lang}`);
-          if ('deadline' in i) parts.push(i.deadline ? `таймер до ${new Date(i.deadline).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : 'таймер отменён');
-          return 'Настройки: ' + parts.join(', ');
-        }
-        return (ACTIONS[i.action] || i.action) + (i.action && i.action.startsWith('results:') && i.action !== 'results:stop' ? ` (${i.reveal})` : '');
-      default: return e.type;
-    }
-  }
-  function renderLog() {
-    const box = $('#log');
-    box.textContent = '';
-    for (const e of S.log) {
-      const li = el('li', 'log__' + e.type);
-      li.append(el('time', null, new Date(e.at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit', second: '2-digit' })), el('span', null, logText(e)));
-      box.append(li);
     }
   }
 
   // таймер закрытия голосования
-  let clock = 0;
   let timerTick = null;
   function renderTimer() {
     const dl = S && S.settings.open ? S.settings.deadline : null;
@@ -304,62 +421,758 @@
     if (!timerTick) timerTick = setInterval(renderTimer, 500);
   }
 
-  async function setSettings(patch) {
+  async function setSettings(patch, okMsg) {
     const r = await api('/api/admin/settings', patch);
-    if (!r.ok) return toast(ERR[r.data.error] || 'Не получилось');
+    if (!r.ok) { toast(errText(r), true); return false; }
+    if (okMsg) toast(okMsg);
     load();
+    return true;
   }
-
-  /* ── события ── */
-  $('#open').addEventListener('click', () => {
+  $('#open').addEventListener('click', async () => {
     const next = !S.settings.open;
-    if (!next && !confirm('Закрыть приём голосов? Новые голоса не будут приниматься, пока вы снова его не откроете.')) return;
+    if (!next && !(await ask({ title: 'Закрыть приём голосов?', text: 'Новые голоса не будут приниматься, пока вы снова его не откроете.', ok: 'Закрыть' }))) return;
     setSettings({ open: next });
   });
   $('#lang').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setSettings({ lang: b.dataset.v }); });
-  $('#timer').addEventListener('click', (e) => {
+  $('#timer').addEventListener('click', async (e) => {
     const b = e.target.closest('button');
     if (!b) return;
     const v = Number(b.dataset.v);
     if (v === 0) return setSettings({ timer: 0 });
     const min = v / 60;
-    if (!S.settings.open && !confirm(`Открыть приём голосов и автоматически закрыть его через ${min} мин?`)) return;
+    if (!S.settings.open && !(await ask({ title: 'Открыть приём голосов?', text: `Приём откроется и автоматически закроется через ${min} мин.`, ok: 'Открыть' }))) return;
     setSettings({ timer: v });
   });
-  $('#eye').addEventListener('click', () => { reveal = !reveal; renderBars(); });
-  $('#cerStart').addEventListener('click', () => results('start', 'Начать объявление результатов?\n\nПриём голосов закроется, большой экран переключится на табло итогов.'));
-  $('#cerNextBtn').addEventListener('click', () => results('next'));
-  $('#cerPrev').addEventListener('click', () => results('prev'));
-  $('#cerAll').addEventListener('click', () => results('all', 'Сразу показать все места, включая победителя?'));
-  $('#cerAuto').addEventListener('click', () => results('auto'));
-  $('#cerRestart').addEventListener('click', () => results('start', 'Начать церемонию заново? Итоги будут пересчитаны по текущим голосам, все места снова скроются.'));
-  $('#cerStop').addEventListener('click', () => results('stop', 'Вернуться к голосованию? Табло итогов исчезнет с большого экрана. Приём голосов останется закрытым — откройте его переключателем, если нужно.'));
-  $('#addRole').addEventListener('change', fillGroups);
-  $('#search').addEventListener('input', renderRows);
+
+  /* ═════════ СТРАНЫ ═════════ */
+  const drafts = new Map(); // id → { ru, kk, en, color } — несохранённые правки
+  let teamsSig = '';
+  let dragId = null;
+
+  function teamSignature() {
+    return JSON.stringify([locked(), S.teams.map((t) => [t.id, t.flag, t.color, t.name.ru, t.name.kk, t.name.en])]);
+  }
+  function renderTeams() {
+    const max = S.limits.maxTeams;
+    $('#teamsCount').textContent = `${S.teams.length} из ${max}`;
+    $('#teamsLock').hidden = !locked();
+    $('#tAddOpen').disabled = locked() || S.teams.length >= max;
+    $('#tAddOpen').title = S.teams.length >= max ? `Максимум ${max} стран` : '';
+    const list = $('#tList');
+    list.classList.toggle('locked', locked());
+    const sig = teamSignature();
+    for (const id of drafts.keys()) if (!S.teams.some((t) => t.id === id)) drafts.delete(id);
+    if (sig === teamsSig && list.children.length === S.teams.length) {
+      // изменились только голоса — обновляем цифры, не трогая поля ввода
+      for (const t of S.teams) {
+        const row = list.querySelector(`[data-id="${CSS.escape(t.id)}"]`);
+        if (!row) continue;
+        row.querySelector('.trow__count b').textContent = String(t.count);
+        row.querySelector('.trow__count span').textContent = plural(t.count, VOTES);
+        setDelState(row.querySelector('.ibtn--del'), t);
+      }
+      return;
+    }
+    teamsSig = sig;
+    list.textContent = '';
+    S.teams.forEach((t, i) => list.append(teamRow(t, i)));
+  }
+  function setDelState(btn, t) {
+    const few = S.teams.length <= S.limits.minTeams;
+    btn.disabled = locked() || t.count > 0 || few;
+    btn.title = t.count > 0 ? 'За эту страну уже голосовали — удалить нельзя' : few ? `Должно остаться хотя бы ${S.limits.minTeams} страны` : 'Удалить страну';
+  }
+  function teamRow(t, i) {
+    const row = el('li', 'trow');
+    row.dataset.id = t.id;
+    row.style.setProperty('--c', t.color);
+    row.style.animationDelay = Math.min(i * 35, 500) + 'ms';
+    const d = drafts.get(t.id);
+
+    const grip = el('div', 'trow__grip', '⋮⋮');
+    grip.title = 'Перетащите, чтобы поменять порядок';
+    const no = el('div', 'trow__no', String(i + 1).padStart(2, '0'));
+    const flag = el('div', 'trow__flag');
+    flag.append(flagImg(flagSrc(t.flag)));
+
+    const names = el('div', 'trow__names');
+    const inputs = {};
+    for (const [l, lbl] of [['ru', 'RU'], ['kk', 'KZ'], ['en', 'EN']]) {
+      const lab = el('label');
+      const inp = el('input');
+      inp.maxLength = 40;
+      inp.value = d ? d[l] : t.name[l];
+      inp.placeholder = t.name.ru;
+      inp.dataset.l = l;
+      inp.addEventListener('input', () => onEdit(row, t, inputs, color));
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); saveTeam(row, t, inputs, color); }
+        if (e.key === 'Escape') { e.preventDefault(); undoTeam(row, t, inputs, color); }
+      });
+      inputs[l] = inp;
+      lab.append(el('span', null, lbl), inp);
+      names.append(lab);
+    }
+
+    const meta = el('div', 'trow__meta');
+    const sw = el('label', 'trow__color');
+    sw.title = 'Цвет полоски на экране';
+    const color = el('input');
+    color.type = 'color';
+    color.value = (d ? d.color : t.color).toLowerCase();
+    sw.style.setProperty('--c', color.value);
+    color.addEventListener('input', () => {
+      sw.style.setProperty('--c', color.value);
+      row.style.setProperty('--c', color.value);
+      onEdit(row, t, inputs, color);
+    });
+    sw.append(color);
+    const cnt = el('div', 'trow__count secret-box');
+    cnt.append(el('b', null, String(t.count)), el('span', null, plural(t.count, VOTES)));
+
+    const acts = el('div', 'trow__acts');
+    const up = el('button', 'ibtn', '↑');
+    up.type = 'button'; up.title = 'Выше'; up.disabled = i === 0;
+    up.addEventListener('click', () => moveTeam(t.id, -1));
+    const dn = el('button', 'ibtn', '↓');
+    dn.type = 'button'; dn.title = 'Ниже'; dn.disabled = i === S.teams.length - 1;
+    dn.addEventListener('click', () => moveTeam(t.id, 1));
+    const undo = el('button', 'ibtn ibtn--undo', '↺');
+    undo.type = 'button'; undo.title = 'Отменить правки';
+    undo.addEventListener('click', () => undoTeam(row, t, inputs, color));
+    const save = el('button', 'ibtn ibtn--save', 'Сохранить');
+    save.type = 'button';
+    save.addEventListener('click', () => saveTeam(row, t, inputs, color));
+    const del = el('button', 'ibtn ibtn--del', '✕');
+    del.type = 'button';
+    setDelState(del, t);
+    del.addEventListener('click', () => deleteTeam(row, t));
+    acts.append(undo, save, up, dn, del);
+    meta.append(sw, cnt, acts);
+
+    row.append(grip, no, flag, names, meta);
+    if (d) row.classList.add('dirty');
+
+    // перетаскивание за «ручку»
+    grip.addEventListener('pointerdown', () => { if (!locked()) row.draggable = true; });
+    row.addEventListener('dragstart', (e) => {
+      dragId = t.id;
+      row.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', t.id);
+    });
+    row.addEventListener('dragend', () => {
+      row.draggable = false;
+      row.classList.remove('dragging');
+      dragId = null;
+      for (const r of $$('.trow.over')) r.classList.remove('over');
+    });
+    row.addEventListener('dragover', (e) => {
+      if (!dragId || dragId === t.id) return;
+      e.preventDefault();
+      row.classList.add('over');
+    });
+    row.addEventListener('dragleave', () => row.classList.remove('over'));
+    row.addEventListener('drop', (e) => {
+      e.preventDefault();
+      row.classList.remove('over');
+      if (!dragId || dragId === t.id) return;
+      const ids = S.teams.map((x) => x.id).filter((x) => x !== dragId);
+      const to = ids.indexOf(t.id);
+      const from = S.teams.findIndex((x) => x.id === dragId);
+      ids.splice(from <= S.teams.findIndex((x) => x.id === t.id) ? to + 1 : to, 0, dragId);
+      saveOrder(ids);
+    });
+    return row;
+  }
+  function readDraft(inputs, color) {
+    return { ru: inputs.ru.value.trim(), kk: inputs.kk.value.trim(), en: inputs.en.value.trim(), color: color.value.toUpperCase() };
+  }
+  function onEdit(row, t, inputs, color) {
+    const d = readDraft(inputs, color);
+    const changed = d.ru !== t.name.ru || d.kk !== t.name.kk || d.en !== t.name.en || d.color !== t.color.toUpperCase();
+    row.classList.toggle('dirty', changed);
+    if (changed) drafts.set(t.id, d); else drafts.delete(t.id);
+  }
+  function undoTeam(row, t, inputs, color) {
+    for (const l of ['ru', 'kk', 'en']) inputs[l].value = t.name[l];
+    color.value = t.color.toLowerCase();
+    color.parentElement.style.setProperty('--c', t.color);
+    row.style.setProperty('--c', t.color);
+    drafts.delete(t.id);
+    row.classList.remove('dirty');
+  }
+  async function saveTeam(row, t, inputs, color) {
+    const d = readDraft(inputs, color);
+    if (!d.ru) { inputs.ru.focus(); return toast(ERR.bad_name, true); }
+    const r = await api('/api/admin/teams', { action: 'update', id: t.id, name: { ru: d.ru, kk: d.kk, en: d.en }, color: d.color });
+    if (!r.ok) return toast(errText(r), true);
+    drafts.delete(t.id);
+    toast(`Сохранено: ${d.ru}`);
+    load();
+  }
+  function moveTeam(id, dir) {
+    const ids = S.teams.map((x) => x.id);
+    const i = ids.indexOf(id);
+    const j = i + dir;
+    if (j < 0 || j >= ids.length) return;
+    [ids[i], ids[j]] = [ids[j], ids[i]];
+    saveOrder(ids);
+  }
+  async function saveOrder(ids) {
+    // сразу переставляем строки, чтобы не ждать сервер
+    const list = $('#tList');
+    for (const id of ids) {
+      const row = list.querySelector(`[data-id="${CSS.escape(id)}"]`);
+      if (row) { row.style.animation = 'none'; list.append(row); }
+    }
+    const r = await api('/api/admin/teams', { action: 'order', ids });
+    if (!r.ok) toast(errText(r), true);
+    teamsSig = '';
+    load();
+  }
+  async function deleteTeam(row, t) {
+    const ok = await ask({ title: `Удалить «${t.name.ru}»?`, text: 'Страна исчезнет с большого экрана и из списка на телефонах. Её можно будет добавить снова.', ok: 'Удалить', danger: true });
+    if (!ok) return;
+    const r = await api('/api/admin/teams', { action: 'delete', id: t.id });
+    if (!r.ok) return toast(errText(r), true);
+    drafts.delete(t.id);
+    row.classList.add('gone');
+    toast(`Удалена: ${t.name.ru}`);
+    setTimeout(load, 300);
+  }
+
+  // каталог стран
+  async function openCatalog() {
+    if (locked()) return toast(ERR.results_active, true);
+    const d = $('#dlgAdd');
+    $('#catSearch').value = '';
+    d.showModal();
+    $('#catSearch').focus();
+    if (!catalog) {
+      $('#catalog').textContent = '';
+      $('#catInfo').textContent = 'Загрузка…';
+      const r = await api('/api/admin/catalog');
+      if (!r.ok) { $('#catInfo').textContent = 'Не удалось загрузить список стран'; return; }
+      catalog = r.data.countries.slice().sort((a, b) => a.name.ru.localeCompare(b.name.ru, 'ru'));
+      for (const c of catalog) c.q = norm([c.code, c.name.ru, c.name.kk, c.name.en].join(' '));
+    }
+    renderCatalog();
+  }
+  function renderCatalog() {
+    if (!catalog) return;
+    const q = norm($('#catSearch').value);
+    const used = new Map(S.teams.map((t) => [t.flag, t]));
+    const full = S.teams.length >= S.limits.maxTeams;
+    const list = catalog.filter((c) => !q || c.q.includes(q));
+    const box = $('#catalog');
+    box.textContent = '';
+    for (const c of list.slice(0, 300)) {
+      const b = el('button', 'cat');
+      b.type = 'button';
+      b.dataset.code = c.code;
+      const has = used.has(c.code);
+      b.disabled = has || full;
+      const txt = el('span', null, c.name.ru);
+      txt.append(el('small', null, has ? '✓ уже на экране' : c.name.en));
+      b.append(flagImg(flagSrc(c.code)), txt);
+      b.title = `${c.name.ru} · ${c.name.kk} · ${c.name.en}`;
+      b.addEventListener('click', () => addTeam(c, b));
+      box.append(b);
+    }
+    if (!list.length) box.append(el('div', 'empty', 'Ничего не найдено'));
+    $('#catInfo').textContent = full
+      ? `На экране уже ${S.teams.length} стран — это максимум. Удалите страну, чтобы добавить другую.`
+      : `На экране ${S.teams.length} из ${S.limits.maxTeams}. Нажмите на страну, чтобы добавить её.`;
+  }
+  async function addTeam(c, btn) {
+    btn.disabled = true;
+    const r = await api('/api/admin/teams', { action: 'add', flag: c.code });
+    if (!r.ok) { btn.disabled = false; return toast(errText(r), true); }
+    btn.classList.add('added');
+    toast(`Добавлена: ${c.name.ru}`);
+    await load();
+    renderCatalog();
+    // показать новую строку внизу списка
+    const row = $(`#tList [data-id="${CSS.escape(r.data.teams[r.data.teams.length - 1].id)}"]`);
+    if (row && !$('#dlgAdd').open) row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+  $('#tAddOpen').addEventListener('click', openCatalog);
+  $('#catSearch').addEventListener('input', renderCatalog);
+  $('#catSearch').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const first = $('#catalog .cat:not(:disabled)');
+    if (first) first.click();
+  });
+
+  /* ═════════ ГОЛОСА ═════════ */
+  let vLimit = 200;
+  let seenVotes = null;
+  function fillGroupSelect(sel, withTeachers, withAll) {
+    const prev = sel.value;
+    sel.textContent = '';
+    if (withAll) sel.append(new Option('Все классы', ''));
+    for (const g of S.groups) sel.append(new Option(g, g));
+    if (withTeachers) sel.append(new Option('Учителя', '@teacher'));
+    if ([...sel.options].some((o) => o.value === prev)) sel.value = prev;
+  }
+  function fillTeamSelect(sel, withAll, exclude) {
+    const prev = sel.value;
+    sel.textContent = '';
+    if (withAll) sel.append(new Option('Все страны', ''));
+    for (const t of S.teams) {
+      const o = new Option(t.name.ru, t.id);
+      if (exclude && exclude.has(t.id)) { o.disabled = true; o.textContent += ' — уже голосовал'; }
+      sel.append(o);
+    }
+    if ([...sel.options].some((o) => o.value === prev && !o.disabled)) sel.value = prev;
+  }
+  function renderVotes() {
+    // форма
+    fillGroupSelect($('#addGroup'), false, false);
+    $('#addGroup').hidden = $('#addRole').value === 'teacher';
+    fillTeamSelect($('#addTeam'), false);
+    $('#addForm').querySelector('button').disabled = locked();
+    // фильтры
+    const rs = $('#vRound');
+    const prevR = rs.value;
+    rs.textContent = '';
+    rs.append(new Option('Все раунды', ''));
+    for (const r of S.rounds) rs.append(new Option(`Раунд ${r.no}`, String(r.no)));
+    if ([...rs.options].some((o) => o.value === prevR)) rs.value = prevR;
+    rs.hidden = S.rounds.length < 2;
+    fillTeamSelect($('#vTeam'), true);
+    guard($('#vRows'), drawVotes);
+  }
+  function drawVotes() {
+    const q = norm($('#vSearch').value);
+    const fr = Number($('#vRound').value) || 0;
+    const ft = reveal ? $('#vTeam').value : '';
+    const list = S.votes.filter((v) => (!fr || v.round === fr) && (!ft || v.teamId === ft)
+      && (!q || norm(`${v.no} ${v.person.name} ${groupText(v.person)}`).includes(q)));
+    $('#vCount').textContent = list.length === S.votes.length ? String(S.votes.length) : `${list.length} из ${S.votes.length}`;
+    const body = $('#vRows');
+    body.textContent = '';
+    $('#vEmpty').hidden = list.length > 0;
+    $('#vEmpty').textContent = S.votes.length ? 'Ничего не найдено' : 'Пока нет ни одного голоса';
+    const lock = locked();
+    for (const v of list.slice(0, vLimit)) {
+      const tr = el('tr');
+      if (seenVotes && !seenVotes.has(v.id)) tr.classList.add('fresh');
+      const nameTd = el('td', 'name', v.person.name);
+      if (v.via === 'admin') nameTd.append(el('span', 'tag', 'вручную'));
+      const grTd = el('td', null, groupText(v.person));
+      const sel = el('select');
+      const used = S.settings.uniqueTeam ? new Set(v.person.votes.filter((x) => x.id !== v.id).map((x) => x.teamId)) : null;
+      for (const t of S.teams) {
+        const o = new Option(t.name.ru, t.id);
+        if (used && used.has(t.id)) o.disabled = true;
+        sel.append(o);
+      }
+      if (!S.teams.some((t) => t.id === v.teamId)) sel.append(new Option(v.teamId, v.teamId));
+      sel.value = v.teamId;
+      sel.disabled = lock;
+      sel.addEventListener('change', async () => {
+        const to = sel.value;
+        const ok = await ask({ title: 'Изменить голос?', text: `${v.person.name}: «${teamName(v.teamId)}» → «${teamName(to)}»`, ok: 'Изменить' });
+        if (!ok) { sel.value = v.teamId; return; }
+        const r = await api('/api/admin/move', { id: v.id, teamId: to });
+        if (!r.ok) { sel.value = v.teamId; return toast(errText(r, 'Не удалось изменить'), true); }
+        toast('Голос изменён');
+        load();
+      });
+      const tdSel = el('td', 'vote secret-box');
+      tdSel.append(sel);
+      const del = el('button', 'del', 'Удалить');
+      del.type = 'button';
+      del.disabled = lock;
+      del.addEventListener('click', async () => {
+        const ok = await ask({ title: `Удалить голос №${v.no}?`, text: `${v.person.name}, раунд ${v.round}. Этот человек сможет проголосовать в этом раунде заново.`, ok: 'Удалить', danger: true });
+        if (!ok) return;
+        const r = await api('/api/admin/remove', { id: v.id });
+        if (!r.ok) return toast(errText(r, 'Не удалось удалить'), true);
+        toast('Голос удалён');
+        load();
+      });
+      const tdDel = el('td', 'act');
+      tdDel.append(del);
+      const rt = el('td');
+      rt.append(el('span', 'rtag', String(v.round)));
+      tr.append(el('td', 'no', String(v.no)), el('td', 'time', fmtTime(v.at)), rt, nameTd, grTd, tdSel, tdDel);
+      body.append(tr);
+    }
+    $('#vMore').hidden = list.length <= vLimit;
+    $('#vMore').textContent = `Показать ещё (${list.length - vLimit})`;
+    seenVotes = new Set(S.votes.map((v) => v.id));
+  }
+  $('#vSearch').addEventListener('input', () => { vLimit = 200; drawVotes(); });
+  $('#vRound').addEventListener('change', () => { vLimit = 200; drawVotes(); });
+  $('#vTeam').addEventListener('change', () => { vLimit = 200; drawVotes(); });
+  $('#vMore').addEventListener('click', () => { vLimit += 200; drawVotes(); });
+  $('#addRole').addEventListener('change', () => { $('#addGroup').hidden = $('#addRole').value === 'teacher'; });
   $('#addForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const body = { name: $('#addName').value, role: $('#addRole').value, group: $('#addGroup').value, teamId: $('#addTeam').value };
+    const role = $('#addRole').value;
+    const body = { name: $('#addName').value, role, group: role === 'teacher' ? '' : $('#addGroup').value, teamId: $('#addTeam').value };
     const r = await api('/api/admin/add', body);
     const box = $('#addErr');
     if (r.ok) {
       box.hidden = true;
       $('#addName').value = '';
-      toast(`Голос добавлен: ${r.data.participant.name}`);
+      toast(`Голос добавлен: ${body.name.trim()}`);
+      load();
     } else {
-      box.textContent = ERR[r.data.error] || 'Ошибка';
+      box.textContent = errText(r, 'Ошибка');
       box.hidden = false;
     }
   });
+
+  /* ═════════ УЧАСТНИКИ ═════════ */
+  let pFilter = 'all';
+  let pLimit = 200;
+  function renderPeople() {
+    const gs = $('#pGroup');
+    fillGroupSelect(gs, true, true);
+    const nDup = S.people.filter((p) => p.dup).length;
+    $('#dupN').textContent = nDup ? String(nDup) : '';
+    guard($('#pRows'), drawPeople);
+  }
+  function drawPeople() {
+    const q = norm($('#pSearch').value);
+    const g = $('#pGroup').value;
+    const list = S.people.filter((p) => {
+      if (pFilter === 'student' && p.role !== 'student') return false;
+      if (pFilter === 'teacher' && p.role !== 'teacher') return false;
+      if (pFilter === 'dup' && !p.dup) return false;
+      if (g === '@teacher' && p.role !== 'teacher') return false;
+      if (g && g !== '@teacher' && p.group !== g) return false;
+      return !q || norm(p.name + ' ' + groupText(p)).includes(q);
+    }).sort((a, b) => (pFilter === 'dup' ? a.name.localeCompare(b.name, 'ru') : b.at - a.at));
+    $('#pCount').textContent = list.length === S.people.length ? String(S.people.length) : `${list.length} из ${S.people.length}`;
+    $('#dupNote').hidden = pFilter !== 'dup';
+    const body = $('#pRows');
+    body.textContent = '';
+    $('#pEmpty').hidden = list.length > 0;
+    $('#pEmpty').textContent = S.people.length ? (pFilter === 'dup' ? 'Похожих имён не найдено 👍' : 'Ничего не найдено') : 'Пока никого нет';
+    const lock = locked();
+    const R = roundsCount();
+    for (const p of list.slice(0, pLimit)) {
+      const tr = el('tr');
+      if (p.dup) tr.classList.add('dupe');
+      const nameTd = el('td', 'name', p.name);
+      if (p.dup) {
+        for (const d of p.dup) {
+          const o = S.byId.get(d.id);
+          if (!o) continue;
+          const tg = el('span', 'tag tag--dup' + (d.kind === 'same' ? ' tag--same' : ''), d.kind === 'same' ? `то же имя: ${groupText(o)}` : `похоже: ${o.name}`);
+          tg.title = `${o.name} · ${groupText(o)} · ${o.votes.length} ${plural(o.votes.length, VOTES)}`;
+          nameTd.append(tg);
+        }
+      }
+      const mvs = el('div', 'mvs');
+      for (const v of p.votes.slice().sort((a, b) => a.round - b.round)) {
+        const c = el('span', 'mv');
+        c.title = `Раунд ${v.round} · голос №${v.no} · ${fmtTime(v.at)}`;
+        c.append(el('i', null, String(v.round)), flagImg(flagSrc(team(v.teamId).flag)), teamName(v.teamId));
+        mvs.append(c);
+      }
+      const vTd = el('td', 'secret-box');
+      vTd.append(mvs);
+      const rounds = new Set(p.votes.map((v) => v.round));
+      const free = [];
+      for (let r = 1; r <= R; r++) if (!rounds.has(r)) free.push(r);
+      const add = el('button', 'sbtn sbtn--gold', '+ голос');
+      add.type = 'button';
+      add.disabled = lock || !free.length;
+      add.title = free.length ? 'Добавить голос в раунде, где его нет' : 'Голос уже есть в каждом раунде';
+      add.addEventListener('click', () => openVote(p));
+      const edit = el('button', 'sbtn', 'Изменить');
+      edit.type = 'button';
+      edit.disabled = lock;
+      edit.addEventListener('click', () => openPerson(p));
+      const del = el('button', 'del', 'Удалить');
+      del.type = 'button';
+      del.disabled = lock;
+      del.addEventListener('click', () => deletePerson(p));
+      const act = el('td', 'act');
+      act.append(add, edit, del);
+      tr.append(nameTd, el('td', null, groupText(p)), vTd, el('td', 'time', fmtTime(p.at)), act);
+      body.append(tr);
+    }
+    $('#pMore').hidden = list.length <= pLimit;
+    $('#pMore').textContent = `Показать ещё (${list.length - pLimit})`;
+  }
+  $('#pFilter').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    pFilter = b.dataset.v;
+    for (const x of $('#pFilter').children) x.classList.toggle('on', x === b);
+    pLimit = 200;
+    drawPeople();
+  });
+  $('#pGroup').addEventListener('change', () => { pLimit = 200; drawPeople(); });
+  $('#pSearch').addEventListener('input', () => { pLimit = 200; drawPeople(); });
+  $('#pMore').addEventListener('click', () => { pLimit += 200; drawPeople(); });
+
+  let editing = null;
+  function openPerson(p) {
+    editing = p;
+    $('#peName').value = p.name;
+    $('#peRole').value = p.role;
+    const gs = $('#peGroup');
+    gs.textContent = '';
+    for (const g of S.groups) gs.append(new Option(g, g));
+    if (p.group && !S.groups.includes(p.group)) gs.append(new Option(p.group, p.group));
+    gs.value = p.group || S.groups[0] || '';
+    $('#peGroupWrap').hidden = p.role === 'teacher';
+    $('#peErr').hidden = true;
+    $('#dlgPerson').showModal();
+    $('#peName').focus();
+  }
+  $('#peRole').addEventListener('change', () => { $('#peGroupWrap').hidden = $('#peRole').value === 'teacher'; });
+  $('#personForm').addEventListener('submit', async (e) => {
+    if (!e.submitter || e.submitter.value !== 'save') return;
+    e.preventDefault();
+    const role = $('#peRole').value;
+    const r = await api('/api/admin/person', { action: 'update', id: editing.id, name: $('#peName').value, role, group: role === 'teacher' ? '' : $('#peGroup').value });
+    if (!r.ok) {
+      $('#peErr').textContent = r.data.error === 'name_taken' ? 'Участник с таким именем, ролью и классом уже есть' : errText(r);
+      $('#peErr').hidden = false;
+      return;
+    }
+    $('#dlgPerson').close();
+    toast('Сохранено');
+    load();
+  });
+  async function deletePerson(p) {
+    const n = p.votes.length;
+    const ok = await ask({
+      title: `Удалить «${p.name}»?`,
+      text: n ? `Вместе с участником удалятся ${n} ${plural(n, VOTES)}. Этот человек сможет проголосовать заново.` : 'У участника нет голосов.',
+      ok: 'Удалить', danger: true,
+    });
+    if (!ok) return;
+    const r = await api('/api/admin/person', { action: 'delete', id: p.id });
+    if (!r.ok) return toast(errText(r), true);
+    toast(`Удалён: ${p.name}`);
+    load();
+  }
+
+  let voting = null;
+  function openVote(p) {
+    voting = p;
+    const rounds = new Set(p.votes.map((v) => v.round));
+    const rs = $('#pvRound');
+    rs.textContent = '';
+    for (let r = roundsCount(); r >= 1; r--) if (!rounds.has(r)) rs.append(new Option(`Раунд ${r}${r === roundsCount() ? ' (текущий)' : ''}`, String(r)));
+    if (!rs.options.length) return toast('Голос уже есть в каждом раунде', true);
+    const used = S.settings.uniqueTeam ? new Set(p.votes.map((v) => v.teamId)) : null;
+    fillTeamSelect($('#pvTeam'), false, used);
+    const firstFree = [...$('#pvTeam').options].find((o) => !o.disabled);
+    if (!firstFree) return toast('Этот человек уже голосовал за все страны', true);
+    if ($('#pvTeam').selectedOptions[0] && $('#pvTeam').selectedOptions[0].disabled) $('#pvTeam').value = firstFree.value;
+    $('#pvWho').textContent = `${p.name} · ${groupText(p)} · уже ${p.votes.length} ${plural(p.votes.length, VOTES)}`;
+    $('#pvErr').hidden = true;
+    $('#dlgVote').showModal();
+  }
+  $('#voteForm').addEventListener('submit', async (e) => {
+    if (!e.submitter || e.submitter.value !== 'save') return;
+    e.preventDefault();
+    const r = await api('/api/admin/add', { personId: voting.id, teamId: $('#pvTeam').value, round: Number($('#pvRound').value) });
+    if (!r.ok) { $('#pvErr').textContent = errText(r); $('#pvErr').hidden = false; return; }
+    $('#dlgVote').close();
+    toast(`Голос добавлен: ${voting.name}`);
+    load();
+  });
+
+  /* ═════════ EXCEL ═════════ */
+  const XL = [
+    ['xlsx', 'Excel-файл', 'все листы сразу'],
+    ['people', 'Участники', 'CSV'],
+    ['votes', 'Голоса', 'CSV'],
+    ['results', 'Итоги', 'CSV'],
+    ['classes', 'Классы', 'CSV'],
+  ];
+  let xlSig = '';
+  function renderExcel() {
+    const x = S.excel || {};
+    $('#xlState').textContent = x.live ? 'включена' : 'выключена';
+    $('#xlState').classList.toggle('on', !!x.live);
+    $('#xlOff').hidden = !!x.live;
+    $('#xlLive').hidden = !x.live;
+    $('#xlFormula').textContent = `=IMPORTDATA("${x.live ? x.people : 'ссылка на CSV'}")`;
+    const sig = JSON.stringify(x);
+    if (sig === xlSig) return;
+    xlSig = sig;
+    const box = $('#xlLinks');
+    box.textContent = '';
+    if (!x.live) return;
+    for (const [k, title, kind] of XL) {
+      if (!x[k]) continue;
+      const row = el('div', 'xlink');
+      const lbl = el('b', null, title);
+      lbl.title = kind;
+      const code = el('code', null, x[k]);
+      const btn = el('button', 'sbtn sbtn--gold', 'Копировать');
+      btn.type = 'button';
+      btn.addEventListener('click', () => copy(x[k], btn));
+      row.append(lbl, code, btn);
+      box.append(row);
+    }
+  }
+  async function copy(text, btn) {
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; } catch (_) {
+      const ta = el('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.append(ta);
+      ta.select();
+      try { ok = document.execCommand('copy'); } catch (__) { ok = false; }
+      ta.remove();
+    }
+    if (!ok) return toast('Скопируйте ссылку вручную', true);
+    btn.textContent = 'Скопировано ✓';
+    btn.classList.add('ok');
+    setTimeout(() => { btn.textContent = 'Копировать'; btn.classList.remove('ok'); }, 1800);
+  }
+  async function excelLink(action) {
+    const r = await api('/api/admin/excel-link', { action });
+    if (!r.ok) return toast(errText(r), true);
+    S.excel = r.data.excel;
+    renderExcel();
+    toast(action === 'off' ? 'Живая ссылка выключена' : action === 'new' ? 'Новая ссылка готова, старая больше не работает' : 'Живая ссылка включена');
+  }
+  $('#xlOn').addEventListener('click', () => excelLink('on'));
+  $('#xlNew').addEventListener('click', async () => {
+    if (await ask({ title: 'Сделать новую ссылку?', text: 'Старая ссылка сразу перестанет работать — в Excel нужно будет вставить новую.', ok: 'Новая ссылка' })) excelLink('new');
+  });
+  $('#xlKill').addEventListener('click', async () => {
+    if (await ask({ title: 'Выключить живую ссылку?', text: 'Excel и Google Таблицы перестанут получать новые данные. Скачать файл можно будет как раньше.', ok: 'Выключить' })) excelLink('off');
+  });
+
+  /* ═════════ ЖУРНАЛ ═════════ */
+  let lFilter = 'all';
+  let seenLog = null;
+  const LOG_ICON = { vote: '★', remove: '✕', move: '⇄', person: '✎', 'person-delete': '✕', reset: '⟲', restore: '⟳', login: '→', 'login-failed': '!', admin: '⚙' };
+  const LOG_KIND = { vote: 'vote', remove: 'vote', move: 'vote', person: 'vote', 'person-delete': 'vote' };
+  const LOG_BAD = new Set(['remove', 'person-delete', 'reset', 'login-failed']);
+  function renderLog() {
+    const box = $('#log');
+    box.textContent = '';
+    const list = S.log.filter((e) => lFilter === 'all' || (LOG_KIND[e.type] || 'admin') === lFilter);
+    for (const e of list) {
+      const k = `${e.at}|${e.type}`;
+      const li = el('li', 'lg--' + (LOG_BAD.has(e.type) ? 'bad' : LOG_KIND[e.type] ? 'vote' : 'admin'));
+      if (seenLog && !seenLog.has(k)) li.classList.add('fresh');
+      const span = el('span', e.type === 'move' ? 'secret-box' : null, e.text || e.type);
+      li.append(el('time', null, fmtTime(e.at)), el('i', null, LOG_ICON[e.type] || '•'), span);
+      box.append(li);
+    }
+    if (!list.length) box.append(el('li', 'empty', 'Пока пусто'));
+    seenLog = new Set(S.log.map((e) => `${e.at}|${e.type}`));
+  }
+  $('#lFilter').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    lFilter = b.dataset.v;
+    for (const x of $('#lFilter').children) x.classList.toggle('on', x === b);
+    renderLog();
+  });
+
+  /* ═════════ НАСТРОЙКИ ═════════ */
+  let classDraft = null; // { grades:Set, letters:string } — пока не сохранено
+  function renderSettings() {
+    const st = S.settings;
+    $('#uniqueTeam').classList.toggle('on', !!st.uniqueTeam);
+    $('#uniqueTeam').setAttribute('aria-checked', String(!!st.uniqueTeam));
+    if (document.activeElement !== $('#maxPerTeam')) $('#maxPerTeam').value = String(st.maxPerTeam || 0);
+    if (!classDraft) classDraft = { grades: new Set(st.classes.grades), letters: st.classes.letters.join(' ') };
+    const gbox = $('#cGrades');
+    gbox.textContent = '';
+    for (let g = 1; g <= 12; g++) {
+      const b = el('button', 'chip' + (classDraft.grades.has(g) ? ' on' : ''), String(g));
+      b.type = 'button';
+      b.addEventListener('click', () => {
+        if (classDraft.grades.has(g)) classDraft.grades.delete(g); else classDraft.grades.add(g);
+        renderSettings();
+      });
+      gbox.append(b);
+    }
+    if (document.activeElement !== $('#cLetters')) $('#cLetters').value = classDraft.letters;
+    renderClassPreview();
+  }
+  function draftLetters() {
+    return [...new Set($('#cLetters').value.split(/[\s,;]+/).map((l) => l.trim().toLocaleUpperCase('ru')).filter(Boolean))];
+  }
+  function renderClassPreview() {
+    const grades = [...classDraft.grades].sort((a, b) => a - b);
+    const letters = draftLetters();
+    const bad = letters.filter((l) => !/^\p{L}$/u.test(l));
+    const box = $('#cPrev');
+    box.textContent = '';
+    const groups = grades.flatMap((g) => (letters.length ? letters.filter((l) => !bad.includes(l)).map((l) => g + l) : [String(g)]));
+    if (!grades.length) box.append(el('em', null, 'Выберите хотя бы одну параллель'));
+    else {
+      box.append(el('em', null, `Ученики увидят ${groups.length} ${plural(groups.length, ['класс', 'класса', 'классов'])}:`));
+      for (const g of groups.slice(0, 80)) box.append(el('span', null, g));
+    }
+    $('#cErr').hidden = !bad.length;
+    $('#cErr').textContent = bad.length ? `Буква класса — один символ: ${bad.join(', ')}` : '';
+    const cur = S.settings.classes;
+    const same = grades.join(',') === cur.grades.join(',') && letters.join(',') === cur.letters.join(',');
+    $('#cSave').disabled = same || !grades.length || bad.length > 0;
+  }
+  $('#cLetters').addEventListener('input', () => { classDraft.letters = $('#cLetters').value; renderClassPreview(); });
+  $('#cSave').addEventListener('click', async () => {
+    const grades = [...classDraft.grades].sort((a, b) => a - b);
+    const letters = draftLetters();
+    const groups = new Set(grades.flatMap((g) => (letters.length ? letters.map((l) => g + l) : [String(g)])));
+    const gone = [...new Set(S.people.filter((p) => p.role === 'student' && !groups.has(p.group)).map((p) => p.group))];
+    if (gone.length && !(await ask({
+      title: 'Сохранить классы?',
+      text: `У некоторых участников классы, которых не будет в новом списке: ${gone.join(', ')}. Их голоса останутся, но выбрать эти классы на телефоне будет нельзя.`,
+      ok: 'Сохранить',
+    }))) return;
+    const ok = await setSettings({ classes: { grades, letters } }, 'Классы сохранены');
+    if (ok) classDraft = null;
+  });
+  $('#uniqueTeam').addEventListener('click', async () => {
+    const next = !S.settings.uniqueTeam;
+    if (!next && !(await ask({ title: 'Разрешить повторный голос за ту же страну?', text: 'Тогда в каждом новом раунде человек сможет снова выбрать ту же страну.', ok: 'Разрешить' }))) return;
+    setSettings({ uniqueTeam: next }, next ? 'За одну страну — один раз' : 'Повторный голос за страну разрешён');
+  });
+  $('#maxSave').addEventListener('click', () => {
+    const n = Number($('#maxPerTeam').value);
+    if (!Number.isInteger(n) || n < 0) return toast('Введите целое число, 0 — без ограничения', true);
+    setSettings({ maxPerTeam: n }, n ? `Лимит: ${n} на страну` : 'Лимит снят');
+  });
+  $('#maxPerTeam').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#maxSave').click(); });
+
   $('#backup').addEventListener('click', async () => {
     const r = await api('/api/admin/backup', {});
-    toast(r.ok ? 'Резервная копия сохранена в папке data/backups' : 'Не удалось');
+    toast(r.ok ? 'Резервная копия сохранена (папка data/backups)' : 'Не удалось', !r.ok);
   });
   $('#reset').addEventListener('click', async () => {
-    const v = prompt('Будут удалены ВСЕ голоса (копия останется в архиве базы). Чтобы подтвердить, напишите СБРОС');
-    if (v === null) return;
-    if (v.trim().toUpperCase() !== 'СБРОС') return toast('Сброс отменён');
+    const v = await ask({
+      title: 'Сбросить все голоса?',
+      text: 'Будут удалены все голоса и участники, раунд снова станет первым (копия останется в архиве базы). Чтобы подтвердить, напишите СБРОС.',
+      ok: 'Сбросить', danger: true, input: 'СБРОС',
+    });
+    if (v === false) return;
+    if (v.toUpperCase() !== 'СБРОС') return toast('Сброс отменён: слово не совпало', true);
     const r = await api('/api/admin/reset', { confirm: 'СБРОС' });
-    toast(r.ok ? 'Голоса сброшены, можно начинать заново' : 'Не удалось сбросить');
+    toast(r.ok ? 'Голоса сброшены, можно начинать заново' : 'Не удалось сбросить', !r.ok);
+    load();
+  });
+
+  /* ───────── шапка ───────── */
+  $('#eye').addEventListener('click', () => {
+    reveal = !reveal;
+    if (!reveal) $('#vTeam').value = '';
+    render();
   });
   $('#logout').addEventListener('click', async () => {
     await api('/api/logout', {}).catch(() => {});
@@ -376,6 +1189,7 @@
   function connect() {
     const es = new EventSource('/api/stream?for=admin');
     es.addEventListener('changed', () => { setConn(true); soon(); });
+    es.onopen = () => setConn(true);
     es.onerror = () => {
       setConn(false);
       if (es.readyState === 2) setTimeout(() => { load().catch(() => {}); connect(); }, 4000);
@@ -388,5 +1202,8 @@
     soon();
   });
 
+  let start = location.hash.slice(1);
+  if (!TABS.includes(start)) { try { start = sessionStorage.getItem('adminTab') || 'control'; } catch (_) { start = 'control'; } }
+  showTab(start, false);
   load().then(connect).catch(() => {});
 })();

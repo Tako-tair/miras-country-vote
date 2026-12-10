@@ -26,7 +26,7 @@
       <button class="bar__back invisible" id="back" type="button" aria-label="Назад">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 4.5 8 12l7.5 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
-      <div class="bar__progress" id="progress" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+      <div class="bar__progress" id="progress" aria-hidden="true"></div>
       <div class="langs" id="langs">
         <button type="button" data-l="ru">RU</button>
         <button type="button" data-l="kk">KZ</button>
@@ -80,7 +80,7 @@
         </div>
       </section>
 
-      <!-- 3а. Класс -->
+      <!-- 3. Класс (только для учеников) -->
       <section class="step" data-step="grade">
         <h1 class="step__title" data-t="gradeTitle"></h1>
         <p class="step__sub" data-t="gradeSub"></p>
@@ -93,26 +93,31 @@
         </div>
       </section>
 
-      <!-- 3б. Предмет -->
-      <section class="step" data-step="subject">
-        <h1 class="step__title" data-t="subjectTitle"></h1>
-        <p class="step__sub" data-t="subjectSub"></p>
-        <div class="pills" id="subjects"></div>
-      </section>
-
-      <!-- 4. Команда -->
+      <!-- 4. Страна (учитель попадает сюда сразу после роли; в новом раунде — сразу после QR) -->
       <section class="step" data-step="team">
+        <div class="thead">
+          <span class="rchip" id="roundChip" hidden></span>
+          <p class="welcome" id="welcome" hidden></p>
+        </div>
         <h1 class="step__title" data-t="teamTitle"></h1>
-        <p class="step__sub step__sub--warn" data-t="teamSub"></p>
+        <p class="step__sub step__sub--warn" id="teamSub"></p>
+        <p class="allused" id="allUsed" hidden></p>
         <div class="teams" id="teams"></div>
       </section>
 
       <!-- Готово -->
       <section class="step step--center" data-step="done">
         <div class="done">
+          <div class="rbanner" id="roundBanner" hidden>
+            <div class="rbanner__icon" id="rbIcon"></div>
+            <div class="rbanner__body">
+              <div class="rbanner__title" id="rbTitle"></div>
+              <div class="rbanner__text" id="rbText"></div>
+            </div>
+          </div>
           <div class="done__head" id="doneHead">
             <div class="check" aria-hidden="true"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="23"/><path d="M15 27.5l7.2 7.2L37.5 19"/></svg></div>
-            <div class="done__hello" data-t="doneHello"></div>
+            <div class="done__hello" id="doneHello"></div>
           </div>
           <div class="winner" id="winner" hidden>
             <svg class="winner__crown" viewBox="0 0 64 40" aria-hidden="true"><path d="M4 34 0 8l17 12L32 0l15 20L64 8l-4 26z"/><rect x="4" y="35" width="56" height="5" rx="2"/></svg>
@@ -127,7 +132,7 @@
           </div>
           <div class="ballot" id="ballot">
             <div class="ballot__top">
-              <div class="ballot__lbl" data-t="doneChoice"></div>
+              <div class="ballot__lbl" id="ballotLbl"></div>
               <div class="ballot__flag" id="doneFlagWrap"><div class="ballot__halo"></div><img id="doneFlag" alt=""></div>
               <div class="ballot__team gold-text" id="doneTeam"></div>
             </div>
@@ -139,6 +144,10 @@
               </div>
               <div class="ballot__no"><span data-t="voteNo"></span><b id="doneNo"></b></div>
             </div>
+          </div>
+          <div class="myvotes" id="myVotes" hidden>
+            <div class="myvotes__title" data-t="myVotes"></div>
+            <div class="myvotes__list" id="myVotesList"></div>
           </div>
           <p class="done__look" id="doneLook"></p>
           <p class="voters" id="voters" hidden><span class="voters__dot" aria-hidden="true"></span><span id="votersTxt"></span></p>

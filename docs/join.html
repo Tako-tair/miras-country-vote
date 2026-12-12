@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="theme-color" content="#040A24">
+  <meta name="robots" content="noindex">
+  <title>Голосование</title>
+  <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/css/fonts.css">
+  <link rel="stylesheet" href="assets/css/base.css">
+  <link rel="stylesheet" href="assets/css/join.css">
+</head>
+<body class="phone">
+  <div class="stage" aria-hidden="true">
+    <div class="stage__glow stage__glow--a"></div>
+    <div class="stage__glow stage__glow--b"></div>
+    <div class="stage__glow stage__glow--c"></div>
+    <div class="stage__led"></div>
+    <div class="stage__floor"></div>
+    <div class="twinkles"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  </div>
+
+  <div class="app">
+    <header class="bar">
+      <button class="bar__back invisible" id="back" type="button" aria-label="Назад">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.5 4.5 8 12l7.5 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div class="bar__progress" id="progress" aria-hidden="true"></div>
+      <div class="langs" id="langs">
+        <button type="button" data-l="ru">RU</button>
+        <button type="button" data-l="kk">KZ</button>
+        <button type="button" data-l="en">EN</button>
+      </div>
+    </header>
+    <div class="dl" id="dl" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 1.5h6v2H9zM12 5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17zm0 2a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zm-1 2h2v4.6l3 1.8-1 1.7-4-2.4z"/></svg>
+      <span data-t="dl"></span><b id="dlNum">0:00</b>
+    </div>
+
+    <main class="steps" id="steps">
+      <!-- загрузка -->
+      <section class="step step--center is-active" data-step="loading">
+        <div class="loader"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l2.9 6.8 7.4.7-5.6 4.9 1.7 7.2L12 17.3 5.6 21.1l1.7-7.2L1.7 9l7.4-.7z"/></svg></div>
+      </section>
+
+      <!-- 1. Имя -->
+      <section class="step" data-step="name">
+        <div class="hero">
+          <div class="hero__label" id="heroLabel"></div>
+          <div class="hero__title gold-text" id="heroTitle"></div>
+          <div class="marquee" aria-hidden="true"><div class="marquee__track" id="marquee"></div></div>
+        </div>
+        <h1 class="step__title" data-t="nameTitle"></h1>
+        <p class="step__sub" data-t="nameSub"></p>
+        <form id="nameForm" class="field" autocomplete="off" novalidate>
+          <input id="name" type="text" maxlength="40" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="next" data-ph="namePh">
+        </form>
+        <p class="err" id="nameErr" role="alert"></p>
+        <div class="step__foot">
+          <button class="btn-gold big" id="nameNext" type="button" data-t="next"></button>
+        </div>
+      </section>
+
+      <!-- 2. Ученик или учитель -->
+      <section class="step" data-step="role">
+        <h1 class="step__title" data-t="roleTitle"></h1>
+        <p class="step__sub" data-t="roleSub"></p>
+        <div class="roles">
+          <button class="role" type="button" data-role="student">
+            <span class="role__icon"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 8 3 18l21 10 17-8.1V32h3V18L24 8Z" fill="currentColor"/><path d="M11 24.5v8.2c0 2.6 6 6.3 13 6.3s13-3.7 13-6.3v-8.2l-13 6.2-13-6.2Z" fill="currentColor" opacity=".55"/></svg></span>
+            <span class="role__name" data-t="student"></span>
+            <span class="role__sub" data-t="studentSub"></span>
+          </button>
+          <button class="role" type="button" data-role="teacher">
+            <span class="role__icon"><svg viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="7" width="38" height="25" rx="3" fill="currentColor" opacity=".55"/><path d="M12 15h16M12 21h10" stroke="#0A1A46" stroke-width="3" stroke-linecap="round"/><circle cx="34" cy="30" r="6" fill="currentColor"/><path d="M24 44c0-5.5 4.5-9 10-9s10 3.5 10 9" fill="currentColor"/></svg></span>
+            <span class="role__name" data-t="teacher"></span>
+            <span class="role__sub" data-t="teacherSub"></span>
+          </button>
+        </div>
+      </section>
+
+      <!-- 3. Класс (только для учеников) -->
+      <section class="step" data-step="grade">
+        <h1 class="step__title" data-t="gradeTitle"></h1>
+        <p class="step__sub" data-t="gradeSub"></p>
+        <div class="label" data-t="gradeLbl"></div>
+        <div class="tiles" id="grades"></div>
+        <div class="label" id="letterLbl" data-t="letterLbl"></div>
+        <div class="tiles" id="letters"></div>
+        <div class="step__foot">
+          <button class="btn-gold big" id="gradeNext" type="button" data-t="next" disabled></button>
+        </div>
+      </section>
+
+      <!-- 4. Страна (учитель попадает сюда сразу после роли; в новом раунде — сразу после QR) -->
+      <section class="step" data-step="team">
+        <div class="thead">
+          <span class="rchip" id="roundChip" hidden></span>
+          <p class="welcome" id="welcome" hidden></p>
+        </div>
+        <h1 class="step__title" data-t="teamTitle"></h1>
+        <p class="step__sub step__sub--warn" id="teamSub"></p>
+        <p class="allused" id="allUsed" hidden></p>
+        <div class="teams" id="teams"></div>
+      </section>
+
+      <!-- Готово -->
+      <section class="step step--center" data-step="done">
+        <div class="done">
+          <div class="rbanner" id="roundBanner" hidden>
+            <div class="rbanner__icon" id="rbIcon"></div>
+            <div class="rbanner__body">
+              <div class="rbanner__title" id="rbTitle"></div>
+              <div class="rbanner__text" id="rbText"></div>
+            </div>
+          </div>
+          <div class="done__head" id="doneHead">
+            <div class="check" aria-hidden="true"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="23"/><path d="M15 27.5l7.2 7.2L37.5 19"/></svg></div>
+            <div class="done__hello" id="doneHello"></div>
+          </div>
+          <div class="winner" id="winner" hidden>
+            <svg class="winner__crown" viewBox="0 0 64 40" aria-hidden="true"><path d="M4 34 0 8l17 12L32 0l15 20L64 8l-4 26z"/><rect x="4" y="35" width="56" height="5" rx="2"/></svg>
+            <div class="winner__lbl" id="winnerLbl"></div>
+            <div class="winner__flags" id="winnerFlags"></div>
+            <div class="winner__name gold-text" id="winnerName"></div>
+            <div class="winner__you" id="winnerYou" hidden></div>
+          </div>
+          <div class="standings" id="standings" hidden>
+            <div class="standings__title" data-t="standings"></div>
+            <ol class="standings__list" id="standingsList"></ol>
+          </div>
+          <div class="ballot" id="ballot">
+            <div class="ballot__top">
+              <div class="ballot__lbl" id="ballotLbl"></div>
+              <div class="ballot__flag" id="doneFlagWrap"><div class="ballot__halo"></div><img id="doneFlag" alt=""></div>
+              <div class="ballot__team gold-text" id="doneTeam"></div>
+            </div>
+            <div class="ballot__cut" aria-hidden="true"></div>
+            <div class="ballot__bottom">
+              <div class="ballot__who">
+                <div class="ballot__name" id="doneName"></div>
+                <div class="ballot__group" id="doneGroup"></div>
+              </div>
+              <div class="ballot__no"><span data-t="voteNo"></span><b id="doneNo"></b></div>
+            </div>
+          </div>
+          <div class="myvotes" id="myVotes" hidden>
+            <div class="myvotes__title" data-t="myVotes"></div>
+            <div class="myvotes__list" id="myVotesList"></div>
+          </div>
+          <p class="done__look" id="doneLook"></p>
+          <p class="voters" id="voters" hidden><span class="voters__dot" aria-hidden="true"></span><span id="votersTxt"></span></p>
+          <p class="done__note" data-t="doneNote"></p>
+        </div>
+      </section>
+
+      <!-- Сообщение (QR устарел, регистрация закрыта и т.п.) -->
+      <section class="step step--center" data-step="msg">
+        <div class="msg">
+          <div class="msg__icon" id="msgIcon"></div>
+          <h1 class="step__title" id="msgTitle"></h1>
+          <p class="step__sub" id="msgText"></p>
+          <button class="btn-ghost" id="msgRetry" type="button" data-t="retry" hidden></button>
+        </div>
+      </section>
+    </main>
+
+    <footer class="foot" id="foot"></footer>
+  </div>
+
+  <!-- Подтверждение выбора -->
+  <div class="sheet" id="sheet" hidden>
+    <div class="sheet__backdrop" id="sheetBackdrop"></div>
+    <div class="sheet__panel" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+      <div class="sheet__flag"><img id="sheetFlag" alt=""></div>
+      <h2 class="sheet__title" id="sheetTitle"></h2>
+      <p class="sheet__text" data-t="confirmText"></p>
+      <div class="sheet__who" id="sheetWho"></div>
+      <button class="btn-gold big" id="sheetYes" type="button" data-t="confirmYes"></button>
+      <button class="btn-ghost" id="sheetNo" type="button" data-t="confirmNo"></button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+  <canvas class="confetti" id="confetti"></canvas>
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/join.js"></script>
+</body>
+</html>

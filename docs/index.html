@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <title>Голосование · Miras</title>
+  <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/css/fonts.css">
+  <link rel="stylesheet" href="assets/css/base.css">
+  <link rel="stylesheet" href="assets/css/login.css">
+</head>
+<body class="home">
+  <div class="stage" aria-hidden="true">
+    <div class="stage__glow stage__glow--a"></div>
+    <div class="stage__glow stage__glow--b"></div>
+    <div class="stage__led"></div>
+    <div class="stage__beams"><i></i><i></i><i></i></div>
+  </div>
+  <main class="login">
+    <div class="login__card">
+      <svg class="login__star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l2.9 6.8 7.4.7-5.6 4.9 1.7 7.2L12 17.3 5.6 21.1l1.7-7.2L1.7 9l7.4-.7z"/></svg>
+      <h1 class="gold-text">Голосование</h1>
+      <p>Участники голосуют по QR-коду с большого экрана — отдельная ссылка им не нужна.</p>
+      <nav class="home__links">
+        <a class="btn-gold" href="screen.html">Большой экран</a>
+        <a class="btn-ghost" href="admin.html">Панель организатора</a>
+        <a class="btn-ghost" href="test.html">Проверка связи с Google</a>
+      </nav>
+      <p class="home__note">Экран и панель открываются после входа организатора.</p>
+    </div>
+  </main>
+</body>
+</html>

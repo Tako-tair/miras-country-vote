@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Главный экран</title>
+  <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/css/fonts.css">
+  <link rel="stylesheet" href="assets/css/base.css">
+  <link rel="stylesheet" href="assets/css/screen.css">
+</head>
+<body class="screen is-loading mode-vote">
+  <div class="stage" aria-hidden="true">
+    <div class="stage__glow stage__glow--a"></div>
+    <div class="stage__glow stage__glow--b"></div>
+    <div class="stage__glow stage__glow--c"></div>
+    <div class="stage__led"></div>
+    <div class="stage__beams"><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="stage__floor"></div>
+    <canvas class="stage__sparkles" id="sparkles"></canvas>
+  </div>
+  <!-- звёзды голосов: летят снизу вверх и остаются «звёздным небом» наверху -->
+  <canvas class="flystars" id="flyStars"></canvas>
+
+  <header class="top">
+    <div class="brand">
+      <img id="logo" class="brand__logo" alt="" hidden>
+    </div>
+    <div class="headline">
+      <div class="kicker" id="label"></div>
+      <h1 class="title"><span id="title" class="gold-text i18n"></span></h1>
+      <p id="subtitle" class="subtitle i18n"></p>
+    </div>
+    <div class="live" id="live">
+      <div class="live__row"><span class="live__round" id="roundTag" hidden></span><span class="live__dot"></span><span class="live__tag" id="liveTag">LIVE</span></div>
+      <div class="live__num" id="total">0</div>
+      <div class="live__txt i18n" id="totalTxt"></div>
+      <div class="live__split i18n" id="split"></div>
+    </div>
+  </header>
+
+  <main class="view view--vote" id="viewVote">
+    <section class="col" id="colLeft"></section>
+    <section class="qr" id="qrBox">
+      <div class="qr__halo"></div>
+      <div class="cd" id="cd" hidden>
+        <svg class="cd__ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 1.5h6v2H9zM12 5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17zm0 2a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zm-1 2h2v4.6l3 1.8-1 1.7-4-2.4z"/></svg>
+        <span class="cd__label i18n" id="cdLabel"></span>
+        <b class="cd__num" id="cdNum">0:00</b>
+      </div>
+      <div class="qr__frame">
+        <div class="qr__ring"></div>
+        <div class="qr__card">
+          <svg id="qrSvg" class="qr__svg" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="QR"></svg>
+          <div class="qr__badge" id="qrBadge" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l2.9 6.8 7.4.7-5.6 4.9 1.7 7.2L12 17.3 5.6 21.1l1.7-7.2L1.7 9l7.4-.7z"/></svg>
+          </div>
+          <div class="qr__closed" id="qrClosed" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10V7a5 5 0 0 1 10 0v3h1.5A1.5 1.5 0 0 1 20 11.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 20.5v-9A1.5 1.5 0 0 1 5.5 10H7zm2 0h6V7a3 3 0 0 0-6 0v3z"/></svg>
+            <span id="closedTxt" class="i18n"></span>
+            <small id="soonTxt" class="i18n"></small>
+          </div>
+        </div>
+      </div>
+      <div class="qr__caption">
+        <div class="qr__scan i18n" id="scanTxt"></div>
+        <div class="qr__meta"><span class="qr__url" id="qrUrl"></span><span class="qr__timer"><i id="qrTimer"></i></span></div>
+      </div>
+    </section>
+    <section class="col" id="colRight"></section>
+  </main>
+
+  <footer class="feed" id="feed">
+    <div class="feed__label"><span class="feed__dot"></span><span id="feedLabel" class="i18n"></span></div>
+    <div class="feed__track" id="feedTrack"></div>
+  </footer>
+
+  <main class="view view--results" id="viewResults" hidden>
+    <div class="board" id="board"></div>
+  </main>
+
+  <div class="reveal" id="reveal" hidden>
+    <div class="reveal__dim"></div>
+    <div class="reveal__beams"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="reveal__card" id="revealCard">
+      <svg class="reveal__crown" viewBox="0 0 64 40" aria-hidden="true"><path d="M4 34 0 8l17 12L32 0l15 20L64 8l-4 26z"/><rect x="4" y="35" width="56" height="5" rx="2"/></svg>
+      <div class="reveal__place" id="revealPlace"></div>
+      <div class="reveal__flags" id="revealFlags"></div>
+      <div class="reveal__name" id="revealName"></div>
+      <div class="reveal__count" id="revealCount"><b>0</b><span></span></div>
+    </div>
+  </div>
+
+  <div class="final10" id="final10" hidden><span class="final10__ring"></span><b id="f10num"></b><span class="final10__txt" id="f10txt"></span></div>
+  <div class="rover" id="rover" hidden>
+    <div class="rover__dim"></div>
+    <div class="rover__card">
+      <div class="rover__stars" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="rover__title" id="roverTitle"></div>
+      <div class="rover__sub" id="roverSub"></div>
+    </div>
+  </div>
+  <div class="milestone" id="milestone" hidden><b id="msNum"></b><span id="msTxt"></span></div>
+  <div class="fly-layer" id="flyLayer"></div>
+  <canvas class="confetti" id="confetti"></canvas>
+
+  <div class="toast" id="toast" hidden></div>
+  <div class="hint" id="hint"></div>
+  <div class="conn" id="conn" hidden><span></span>Нет соединения с сервером…</div>
+
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/qrcode.js"></script>
+  <script src="assets/js/screen.js"></script>
+</body>
+</html>

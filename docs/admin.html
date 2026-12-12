@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#040A24">
+  <title>Панель организатора</title>
+  <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/css/fonts.css">
+  <link rel="stylesheet" href="assets/css/base.css">
+  <link rel="stylesheet" href="assets/css/admin.css">
+</head>
+<body class="admin secret">
+  <div class="stage" aria-hidden="true">
+    <div class="stage__glow stage__glow--a"></div>
+    <div class="stage__glow stage__glow--b"></div>
+    <div class="stage__led"></div>
+  </div>
+
+  <div class="wrap">
+    <header class="ahead">
+      <div class="ahead__brand">
+        <div class="ahead__label" id="label"></div>
+        <h1 class="gold-text">Панель организатора</h1>
+      </div>
+      <nav class="ahead__nav">
+        <span class="live-pill" id="conn"><i></i><span>на связи</span></span>
+        <button class="btn-ghost eye" id="eye" type="button" title="Показать или скрыть, за кого голосуют (вдруг экран ноутбука видит зал)"><span class="eye__ico" aria-hidden="true"></span><span id="eyeTxt">Показать голоса</span></button>
+        <button class="btn-ghost" id="openScreen" type="button" title="Откроется в новом окне — перетащите его на проектор и нажмите F">Большой экран ↗</button>
+        <button class="btn-ghost" id="logout" type="button">Выйти</button>
+      </nav>
+    </header>
+
+    <section class="stats" id="stats">
+      <div class="stat stat--main"><b id="stTotal">0</b><span>всего голосов</span></div>
+      <div class="stat stat--round"><b id="stRound">0</b><span id="stRoundLbl">в раунде 1</span></div>
+      <div class="stat"><b id="stPeople">0</b><span>человек</span></div>
+      <div class="stat"><b id="stStudents">0</b><span>от учеников</span></div>
+      <div class="stat"><b id="stTeachers">0</b><span>от учителей</span></div>
+      <div class="stat stat--stage"><b id="stStage">—</b><span>сейчас</span></div>
+    </section>
+
+    <nav class="tabs" id="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="control"><i class="ti">◉</i>Пульт</button>
+      <button type="button" role="tab" data-tab="teams"><i class="ti">⚑</i>Страны <em id="tcTeams"></em></button>
+      <button type="button" role="tab" data-tab="votes"><i class="ti">★</i>Голоса <em id="tcVotes"></em></button>
+      <button type="button" role="tab" data-tab="people"><i class="ti">☺</i>Участники <em id="tcPeople"></em></button>
+      <button type="button" role="tab" data-tab="excel"><i class="ti ti--x">X</i>Excel</button>
+      <button type="button" role="tab" data-tab="log"><i class="ti">≡</i>Журнал</button>
+      <button type="button" role="tab" data-tab="settings"><i class="ti">⚙</i>Настройки</button>
+    </nav>
+
+    <!-- ═════════ ПУЛЬТ ═════════ -->
+    <section class="pane" id="pane-control" role="tabpanel">
+      <div class="grid">
+        <div class="card">
+          <h2>Голосование</h2>
+          <div class="ctl">
+            <div class="ctl__name">Приём голосов<small id="openHint"></small></div>
+            <button class="switch" id="open" type="button" role="switch" aria-checked="true"><i></i></button>
+          </div>
+          <div class="ctl">
+            <div class="ctl__name">Таймер<small id="timerHint">Закрыть приём голосов автоматически</small></div>
+            <div class="seg seg--timer" id="timer">
+              <button type="button" data-v="60">1 мин</button>
+              <button type="button" data-v="180">3</button>
+              <button type="button" data-v="300">5</button>
+              <button type="button" data-v="600">10</button>
+              <button type="button" data-v="0" id="timerOff" hidden>✕</button>
+            </div>
+          </div>
+          <div class="ctl">
+            <div class="ctl__name">Язык большого экрана<small>«Авто» — языки сменяют друг друга</small></div>
+            <div class="seg" id="lang">
+              <button type="button" data-v="auto">Авто</button>
+              <button type="button" data-v="ru">RU</button>
+              <button type="button" data-v="kk">KZ</button>
+              <button type="button" data-v="en">EN</button>
+            </div>
+          </div>
+          <div class="link">
+            <div class="link__lbl">Адрес для телефонов (в QR-коде)</div>
+            <div class="link__url" id="joinBase"></div>
+            <div class="link__warn" id="joinWarn" hidden></div>
+          </div>
+        </div>
+
+        <div class="card rounds" id="roundsCard">
+          <h2>Раунды <span class="muted">новый раунд — новый QR-код</span></h2>
+          <div class="rnow">
+            <div class="rnow__no"><small>раунд</small><b id="rNo">1</b></div>
+            <div class="rnow__info">
+              <div class="rnow__votes"><b id="rVotes">0</b> <span id="rVotesLbl">голосов в этом раунде</span></div>
+              <div class="rnow__hint" id="rHint"></div>
+            </div>
+          </div>
+          <div class="rlist" id="rList"></div>
+          <button class="btn-gold big" id="rNext" type="button">Начать раунд 2</button>
+          <div class="cer-row cer-row--small">
+            <button class="linkbtn" id="rPrev" type="button" hidden>Отменить пустой раунд</button>
+          </div>
+          <p class="cer-hint">В каждом раунде человек голосует один раз. Голоса всех раундов складываются в общий итог.<span id="rRule"></span></p>
+        </div>
+      </div>
+
+      <div class="grid grid--cer">
+        <div class="card ceremony" id="ceremony">
+          <h2>Церемония результатов <span class="muted" id="cerStatus"></span></h2>
+          <div class="cer-idle" id="cerIdle">
+            <p>Когда все проголосуют, нажмите кнопку: приём голосов закроется, а большой экран покажет табло с «?» вместо стран. Места открываются по одному — с последнего к первому, над каждой страной взлетают звёзды с её флагом.</p>
+            <button class="btn-gold big" id="cerStart" type="button">Начать объявление результатов</button>
+          </div>
+          <div class="cer-run" id="cerRun" hidden>
+            <div class="cer-progress"><div class="cer-progress__bar"><i id="cerBar"></i></div><div class="cer-progress__txt" id="cerTxt"></div></div>
+            <div class="cer-next secret-box" id="cerNext"></div>
+            <button class="btn-gold big" id="cerNextBtn" type="button">Открыть следующее место →</button>
+            <div class="cer-row">
+              <button class="btn-ghost" id="cerPrev" type="button">← Назад</button>
+              <button class="btn-ghost" id="cerAuto" type="button">▶ Авто</button>
+              <button class="btn-ghost" id="cerAll" type="button">Показать всё</button>
+            </div>
+            <div class="cer-row cer-row--small">
+              <button class="linkbtn" id="cerRestart" type="button">Начать церемонию заново</button>
+              <button class="linkbtn" id="cerStop" type="button">Вернуться к голосованию</button>
+            </div>
+            <p class="cer-hint">На большом экране работают клавиши → и ← (и пульт для презентаций). Эту страницу можно открыть на телефоне и управлять церемонией с него.</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="listhead">
+            <h2>Голоса по странам <span class="muted">видны только здесь</span></h2>
+          </div>
+          <div class="bars secret-box" id="bars"></div>
+          <div class="legend secret-box" id="legend"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═════════ СТРАНЫ ═════════ -->
+    <section class="pane" id="pane-teams" role="tabpanel" hidden>
+      <div class="card">
+        <div class="listhead">
+          <h2>Страны на экране <span class="muted" id="teamsCount"></span></h2>
+          <div class="listhead__tools">
+            <button class="btn-gold" id="tAddOpen" type="button">+ Добавить страну</button>
+          </div>
+        </div>
+        <div class="lock" id="teamsLock" hidden>Идёт церемония результатов — список стран зафиксирован. Вернитесь к голосованию, чтобы его менять.</div>
+        <p class="note">Названия на трёх языках подставляются сами — их можно поправить. Порядок меняется стрелками или перетаскиванием. Страну, за которую уже голосовали, удалить нельзя: сначала перенесите или удалите её голоса во вкладке «Голоса».</p>
+        <ol class="tlist" id="tList"></ol>
+      </div>
+    </section>
+
+    <!-- ═════════ ГОЛОСА ═════════ -->
+    <section class="pane" id="pane-votes" role="tabpanel" hidden>
+      <div class="card">
+        <h2>Добавить голос вручную <span class="muted">для тех, у кого нет телефона</span></h2>
+        <form class="add" id="addForm" autocomplete="off">
+          <input id="addName" placeholder="Имя Фамилия" maxlength="40" required>
+          <select id="addRole">
+            <option value="student">Ученик</option>
+            <option value="teacher">Учитель</option>
+          </select>
+          <select id="addGroup"></select>
+          <select id="addTeam"></select>
+          <button class="btn-gold" type="submit">Добавить</button>
+        </form>
+        <div class="formerr" id="addErr" hidden></div>
+        <p class="note note--small">Если человек уже есть в списке, удобнее нажать «+ голос» во вкладке «Участники».</p>
+      </div>
+
+      <div class="card">
+        <div class="listhead">
+          <h2>Все голоса <span class="muted" id="vCount"></span></h2>
+          <div class="listhead__tools">
+            <select id="vRound" class="sel"></select>
+            <select id="vTeam" class="sel secret-box"></select>
+            <input id="vSearch" type="search" placeholder="Поиск по имени, классу, №…">
+          </div>
+        </div>
+        <div class="tablewrap">
+          <table class="table">
+            <thead><tr><th>№</th><th>Время</th><th>Раунд</th><th>Имя</th><th>Класс</th><th>Голос</th><th></th></tr></thead>
+            <tbody id="vRows"></tbody>
+          </table>
+          <div class="empty" id="vEmpty" hidden>Пока нет ни одного голоса</div>
+          <button class="btn-ghost more" id="vMore" type="button" hidden>Показать ещё</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═════════ УЧАСТНИКИ ═════════ -->
+    <section class="pane" id="pane-people" role="tabpanel" hidden>
+      <div class="card">
+        <div class="listhead">
+          <h2>Участники <span class="muted" id="pCount"></span></h2>
+          <div class="listhead__tools">
+            <div class="seg seg--small" id="pFilter">
+              <button type="button" data-v="all" class="on">Все</button>
+              <button type="button" data-v="student">Ученики</button>
+              <button type="button" data-v="teacher">Учителя</button>
+              <button type="button" data-v="dup">Похожие <em id="dupN"></em></button>
+            </div>
+            <select id="pGroup" class="sel"></select>
+            <input id="pSearch" type="search" placeholder="Поиск по имени…">
+          </div>
+        </div>
+        <div class="dupnote" id="dupNote" hidden>Возможно, один и тот же человек записался дважды: одинаковое имя в разных классах или опечатка. Проверьте и удалите лишнюю запись — или оставьте, если это разные люди.</div>
+        <div class="tablewrap">
+          <table class="table">
+            <thead><tr><th>Имя</th><th>Класс</th><th>Голоса по раундам</th><th>Первый голос</th><th></th></tr></thead>
+            <tbody id="pRows"></tbody>
+          </table>
+          <div class="empty" id="pEmpty" hidden>Пока никого нет</div>
+          <button class="btn-ghost more" id="pMore" type="button" hidden>Показать ещё</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═════════ EXCEL ═════════ -->
+    <section class="pane" id="pane-excel" role="tabpanel" hidden>
+      <div class="grid grid--even">
+        <div class="card xl">
+          <div class="xl__icon" aria-hidden="true">X</div>
+          <h2>Скачать файл Excel</h2>
+          <p class="note">Вся база в одном файле — откроется в Excel, Google Таблицах или Numbers. Файл собирается прямо в этом браузере, в таблице ничего не меняется.</p>
+          <ul class="xl__sheets">
+            <li><b>Участники</b> — кто голосовал, ученик или учитель, класс, сколько раз и за кого в каждом раунде</li>
+            <li><b>Голоса</b> — каждый голос отдельной строкой: №, время, раунд, имя, класс, страна, ID голоса (как в листе Votes)</li>
+            <li><b>Итоги</b> — места и голоса по странам: по раундам, отдельно ученики и учителя</li>
+            <li><b>Классы</b> — сколько человек из каждого класса и сколько голосов</li>
+            <li><b>Раунды</b> и <b>Журнал</b> — когда что происходило</li>
+          </ul>
+          <button class="btn-gold big" id="xlDownload" type="button">Скачать .xlsx</button>
+          <div class="cer-row" id="xlCsv"></div>
+        </div>
+
+        <div class="card xl">
+          <div class="xl__icon xl__icon--live" aria-hidden="true">⟳</div>
+          <h2>Живые данные — Google Таблица</h2>
+          <p class="note">Все голоса сразу записываются в вашу Google Таблицу (листы <b>Participants</b>, <b>Votes</b>, <b>AuditLog</b>). Таблица закрыта: открыть её может только аккаунт организатора и те, кому вы сами дали доступ в Google Диске.</p>
+          <a class="btn-gold big" id="xlSheet" href="#" target="_blank" rel="noopener noreferrer" hidden>Открыть Google Таблицу ↗</a>
+          <p class="cer-hint">Не меняйте в таблице заголовки и ID вручную. Если всё же поправили настройки или страны прямо в таблице — нажмите «Перечитать таблицу» во вкладке «Настройки».</p>
+        </div>
+      </div>
+
+      <div class="card howto">
+        <h2>Как работать с данными</h2>
+        <div class="howto__cols">
+          <div>
+            <h3>Excel (Windows / Mac)</h3>
+            <ol>
+              <li>Нажмите <b>Скачать .xlsx</b> — файл сохранится в «Загрузки».</li>
+              <li>Откройте его в Excel. Тексты в файле защищены от «формул» — открывать безопасно.</li>
+              <li>Нужны свежие данные — скачайте файл ещё раз (живой ссылки для Excel нет: таблица закрыта, а секретные ссылки в адресе мы не используем).</li>
+            </ol>
+          </div>
+          <div>
+            <h3>Google Таблицы</h3>
+            <ol>
+              <li>Живые данные уже в вашей таблице — нажмите <b>Открыть Google Таблицу</b>.</li>
+              <li>Для своих сводок сделайте отдельную таблицу и подтяните данные формулой <code>=IMPORTRANGE("ссылка", "Votes!A:H")</code> — доступ останется только у вас.</li>
+              <li>Не открывайте доступ к таблице «всем, у кого есть ссылка»: в ней полные имена учеников.</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═════════ ЖУРНАЛ ═════════ -->
+    <section class="pane" id="pane-log" role="tabpanel" hidden>
+      <div class="card">
+        <div class="listhead">
+          <h2>Журнал <span class="muted">последние 100 событий</span></h2>
+          <div class="seg seg--small" id="lFilter">
+            <button type="button" data-v="all" class="on">Всё</button>
+            <button type="button" data-v="vote">Голоса</button>
+            <button type="button" data-v="admin">Организатор</button>
+          </div>
+        </div>
+        <ol class="log" id="log"></ol>
+      </div>
+    </section>
+
+    <!-- ═════════ НАСТРОЙКИ ═════════ -->
+    <section class="pane" id="pane-settings" role="tabpanel" hidden>
+      <div class="grid grid--even">
+        <div class="card">
+          <h2>Правила голосования</h2>
+          <div class="ctl">
+            <div class="ctl__name">За одну страну — один раз<small>Голосовать можно в каждом раунде, но за одну и ту же страну — только однажды за всё мероприятие</small></div>
+            <button class="switch" id="uniqueTeam" type="button" role="switch" aria-checked="true"><i></i></button>
+          </div>
+          <div class="ctl">
+            <div class="ctl__name">Лимит голосов на страну<small>0 — без ограничения</small></div>
+            <div class="numin">
+              <input id="maxPerTeam" class="inp" type="number" min="0" max="100000" step="1" inputmode="numeric">
+              <button class="btn-ghost" id="maxSave" type="button">Сохранить</button>
+            </div>
+          </div>
+          <div class="protect">
+            <h3>Защита от повторов (работает всегда)</h3>
+            <ul>
+              <li>Один голос с телефона в каждом раунде — повторное сканирование покажет «вы уже голосовали».</li>
+              <li>Телефон получает подписанный сервером ключ и запоминает, кто на нём голосовал: проголосовать с него за другого человека нельзя.</li>
+              <li>Одно имя — один человек: с другого телефона под тем же именем (даже в другом классе) голос не примут.</li>
+              <li>QR-код меняется (по умолчанию раз в минуту, настройка <code>qr_rotate_seconds</code> в листе Settings) и привязан к раунду: фото старого QR не сработает.</li>
+              <li>Повторная отправка той же формы (пропала связь) не создаёт второй голос.</li>
+              <li>Слишком частые запросы с одного телефона блокируются.</li>
+              <li>Похожие имена (опечатки, разные классы) подсвечиваются во вкладке «Участники».</li>
+              <li>Честно: человек с двумя телефонами и чужим именем может проголосовать дважды — проверяйте «Похожие» и журнал.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Классы</h2>
+          <p class="note note--small">Ученики выбирают свой класс из этого списка. Учителя класс не выбирают.</p>
+          <div class="fld">
+            <div class="fld__lbl">Параллели</div>
+            <div class="chips" id="cGrades"></div>
+          </div>
+          <div class="fld">
+            <div class="fld__lbl">Буквы <small>через пробел, можно оставить пустым</small></div>
+            <input id="cLetters" class="inp" placeholder="А Б В Г" maxlength="40">
+          </div>
+          <div class="cprev" id="cPrev"></div>
+          <div class="formerr" id="cErr" hidden></div>
+          <button class="btn-gold" id="cSave" type="button">Сохранить классы</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Имена на большом экране</h2>
+        <p class="note note--small">Как подписывать проголосовавших в ленте на экране. За кого голосуют, экран не показывает никогда. Полные имена учеников без отдельного решения не показываются.</p>
+        <div class="seg" id="screenNames">
+          <button type="button" data-v="first_class">Имя + класс</button>
+          <button type="button" data-v="first">Только имя</button>
+          <button type="button" data-v="initial">Имя + буква фамилии</button>
+          <button type="button" data-v="full">Полностью</button>
+          <button type="button" data-v="none">Без имён</button>
+        </div>
+        <p class="cer-hint" id="snHint"></p>
+      </div>
+
+      <div class="card">
+        <h2>Данные</h2>
+        <p class="note">Каждый голос сразу записывается в закрытую Google Таблицу. Резервная копия — история версий Google Таблиц (Файл → История версий) и файл Excel. Если что-то поправили прямо в таблице (настройки, страны), нажмите «Перечитать таблицу».</p>
+        <div class="cer-row">
+          <button class="btn-ghost" id="refresh" type="button">Перечитать таблицу</button>
+          <button class="btn-ghost" id="xlDownload2" type="button">Скачать Excel</button>
+          <button class="btn-ghost" id="logoutAll" type="button">Выйти на всех устройствах</button>
+        </div>
+        <div class="danger">
+          <h3>Опасная зона</h3>
+          <p>Начать всё заново после репетиции: голоса и участники переносятся в листы «Архив …» этой же таблицы, рабочие листы очищаются, раунд снова станет первым. Страны, настройки и журнал сохранятся, запись о сбросе появится в журнале.</p>
+          <button class="btn-danger" id="reset" type="button">Сбросить все голоса</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- добавить страну -->
+  <dialog class="dlg dlg--wide" id="dlgAdd">
+    <form method="dialog" class="dlg__box">
+      <div class="dlg__head">
+        <h3>Добавить страну</h3>
+        <button class="dlg__x" value="cancel" aria-label="Закрыть">✕</button>
+      </div>
+      <input id="catSearch" class="inp" type="search" placeholder="Найти страну: Казахстан, Japan, Қытай…" autocomplete="off">
+      <div class="catalog" id="catalog"></div>
+      <div class="dlg__foot dlg__foot--info"><span class="muted" id="catInfo"></span></div>
+    </form>
+  </dialog>
+
+  <!-- изменить участника -->
+  <dialog class="dlg" id="dlgPerson">
+    <form method="dialog" class="dlg__box" id="personForm">
+      <div class="dlg__head">
+        <h3>Изменить участника</h3>
+        <button class="dlg__x" value="cancel" aria-label="Закрыть" formnovalidate>✕</button>
+      </div>
+      <label class="fld"><span class="fld__lbl">Имя и фамилия</span><input id="peName" class="inp" maxlength="40" required></label>
+      <div class="fld2">
+        <label class="fld"><span class="fld__lbl">Кто</span>
+          <select id="peRole" class="inp"><option value="student">Ученик</option><option value="teacher">Учитель</option></select></label>
+        <label class="fld" id="peGroupWrap"><span class="fld__lbl">Класс</span><select id="peGroup" class="inp"></select></label>
+      </div>
+      <div class="formerr" id="peErr" hidden></div>
+      <div class="dlg__foot">
+        <button class="btn-ghost" value="cancel" formnovalidate>Отмена</button>
+        <button class="btn-gold" id="peSave" type="submit" value="save">Сохранить</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- голос для участника -->
+  <dialog class="dlg" id="dlgVote">
+    <form method="dialog" class="dlg__box" id="voteForm">
+      <div class="dlg__head">
+        <h3>Добавить голос</h3>
+        <button class="dlg__x" value="cancel" aria-label="Закрыть">✕</button>
+      </div>
+      <p class="note" id="pvWho"></p>
+      <div class="fld2">
+        <label class="fld"><span class="fld__lbl">Раунд</span><select id="pvRound" class="inp"></select></label>
+        <label class="fld"><span class="fld__lbl">Страна</span><select id="pvTeam" class="inp"></select></label>
+      </div>
+      <div class="formerr" id="pvErr" hidden></div>
+      <div class="dlg__foot">
+        <button class="btn-ghost" value="cancel">Отмена</button>
+        <button class="btn-gold" id="pvSave" type="submit" value="save">Добавить голос</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- подтверждение -->
+  <dialog class="dlg" id="dlgAsk">
+    <form method="dialog" class="dlg__box" id="askForm">
+      <h3 id="askTitle"></h3>
+      <p class="note" id="askText"></p>
+      <input id="askInput" class="inp" hidden autocomplete="off">
+      <div class="dlg__foot">
+        <button class="btn-ghost" value="cancel">Отмена</button>
+        <button class="btn-gold" id="askOk" type="submit" value="ok">OK</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="toast" id="toast" hidden></div>
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/export.js"></script>
+  <script src="assets/js/admin.js"></script>
+</body>
+</html>

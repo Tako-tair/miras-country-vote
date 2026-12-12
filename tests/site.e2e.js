@@ -1,0 +1,412 @@
+'use strict';
+/*
+ * Сквозная проверка сайта docs/ в настоящем браузере (Chromium) против локальной имитации
+ * опубликованного Apps Script (tools/gas-http.js: 302 на другой адрес, CORS, несколько процессов,
+ * настоящая блокировка между ними). Google и GitHub Pages здесь НЕ участвуют — это проверка кода,
+ * а не опубликованного сайта.
+ *
+ * Запуск: node --test tests/site.e2e.js
+ */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const { chromium, devices } = require('playwright');
+const { start } = require('../tools/gas-http');
+
+const PASSWORD = 'test-password-1';
+let srv;
+let browser;
+let actx;
+let admin;
+let screen;
+const errors = [];
+const screenApi = []; // все ответы API, которые получил большой экран
+const phoneApi = []; // все ответы API, которые получили телефоны
+
+function watch(page, tag, sink) {
+  page.on('pageerror', (e) => errors.push(`${tag}: ${e.message}`));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(`${tag} console: ${m.text()}`); });
+  if (sink) {
+    page.on('response', async (r) => {
+      if (!/\/macros\/echo/.test(r.url())) return;
+      try { sink.push(await r.text()); } catch (_) { /* */ }
+    });
+  }
+}
+const votesSheet = () => srv.emu.sheet(srv.ssId, 'Votes').slice(1).filter((r) => r[0] !== '');
+const peopleSheet = () => srv.emu.sheet(srv.ssId, 'Participants').slice(1).filter((r) => r[0] !== '');
+
+async function newPhone(device) {
+  const ctx = await browser.newContext(devices[device]);
+  const page = await ctx.newPage();
+  watch(page, device, phoneApi);
+  return { ctx, page };
+}
+async function qrUrl() {
+  await screen.waitForFunction(() => /join\.html#k=/.test(document.querySelector('#qrUrl').textContent));
+  return 'http://' + (await screen.textContent('#qrUrl'));
+}
+async function step(page, name, timeout = 20000) {
+  try {
+    await page.waitForSelector(`.step[data-step="${name}"].is-active`, { timeout });
+  } catch (e) {
+    const st = await page.evaluate(() => ({
+      url: location.href,
+      step: (document.querySelector('.step.is-active') || {}).dataset,
+      msg: document.querySelector('#msgTitle') && document.querySelector('#msgTitle').textContent,
+      toast: document.querySelector('#toast') && document.querySelector('#toast').textContent,
+    })).catch(() => null);
+    throw new Error(`ждали шаг «${name}», а на телефоне: ${JSON.stringify(st)}`);
+  }
+}
+async function pickTeam(page, team) {
+  await step(page, 'team');
+  await page.click(`.tcard:not([disabled]):has(.tcard__name:text-is("${team}"))`);
+  await page.waitForSelector('#sheet:not([hidden])');
+  await page.click('#sheetYes');
+}
+async function phoneVote(page, url, v) {
+  await page.goto(url);
+  await step(page, 'name');
+  await page.fill('#name', v.name);
+  await page.click('#nameNext');
+  await step(page, 'role');
+  await page.click(`.role[data-role="${v.role}"]`);
+  if (v.role === 'student') {
+    await step(page, 'grade');
+    await page.click(`#grades .tile:text-is("${v.grade}")`);
+    await page.click(`#letters .tile:text-is("${v.letter}")`);
+    await page.click('#gradeNext');
+  }
+  await pickTeam(page, v.team);
+  if (!v.noWait) await step(page, 'done');
+}
+async function until(fn, ms = 15000) {
+  const end = Date.now() + ms;
+  while (!fn()) {
+    if (Date.now() > end) throw new Error('условие не выполнилось за ' + ms + ' мс');
+    await new Promise((r) => setTimeout(r, 200));
+  }
+}
+const shot = (page, name) => (process.env.SHOTS ? page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }) : null);
+async function ask(page) {
+  await page.waitForSelector('#dlgAsk[open]');
+  await page.click('#askOk');
+  await page.waitForFunction(() => !document.querySelector('#dlgAsk').open);
+}
+async function adminTab(name) {
+  await admin.click(`#tabs button[data-tab="${name}"]`);
+  await admin.waitForSelector(`#pane-${name}:not([hidden])`);
+}
+// .xlsx собирается без сжатия — читаем файлы из ZIP напрямую
+function unzipStored(buf) {
+  const out = {};
+  let o = 0;
+  while (buf.readUInt32LE(o) === 0x04034b50) {
+    const size = buf.readUInt32LE(o + 18);
+    const nl = buf.readUInt16LE(o + 26);
+    const xl = buf.readUInt16LE(o + 28);
+    const name = buf.slice(o + 30, o + 30 + nl).toString('utf8');
+    out[name] = buf.slice(o + 30 + nl + xl, o + 30 + nl + xl + size).toString('utf8');
+    o += 30 + nl + xl + size;
+  }
+  return out;
+}
+
+test.before(async () => {
+  srv = await start({ workers: 4, password: PASSWORD });
+  browser = await chromium.launch();
+});
+test.after(async () => {
+  if (browser) await browser.close();
+  if (srv) srv.close();
+});
+
+test('вход администратора: неверный пароль отклоняется, верный пускает в панель', async () => {
+  actx = await browser.newContext({ viewport: { width: 1400, height: 900 }, acceptDownloads: true });
+  admin = await actx.newPage();
+  watch(admin, 'admin');
+  await admin.goto(srv.siteUrl + 'admin.html');
+  await admin.waitForURL(/login\.html\?next=admin/);
+  await admin.fill('#pw', 'wrong-password');
+  await admin.click('#btn');
+  await admin.waitForSelector('#err:not([hidden])', { timeout: 15000 });
+  assert.match(await admin.textContent('#err'), /пароль/i);
+  await admin.fill('#pw', PASSWORD);
+  await admin.click('#btn');
+  await admin.waitForURL(/admin\.html/);
+  await admin.waitForFunction(() => document.querySelectorAll('#bars .bar').length === 10, null, { timeout: 20000 });
+  // пароль и токен не попадают ни в localStorage, ни в адрес
+  const ls = await admin.evaluate(() => JSON.stringify(localStorage));
+  assert.ok(!ls.includes(PASSWORD) && !/mcv_adm/.test(ls), 'вход хранится только в sessionStorage вкладки');
+  assert.ok(!admin.url().includes(PASSWORD));
+  // в журнале — неудачная и удачная попытка входа
+  const log = srv.emu.sheet(srv.ssId, 'AuditLog').map((r) => r[2]);
+  assert.ok(log.includes('login-failed') && log.includes('login'));
+});
+
+test('большой экран открывается из панели, без входа — только страница входа', async () => {
+  const anon = await browser.newContext();
+  const p = await anon.newPage();
+  await p.goto(srv.siteUrl + 'screen.html');
+  await p.waitForURL(/login\.html\?next=screen/);
+  await anon.close();
+
+  [screen] = await Promise.all([actx.waitForEvent('page'), admin.click('#openScreen')]);
+  watch(screen, 'screen', screenApi);
+  await screen.setViewportSize({ width: 1600, height: 900 });
+  await screen.waitForFunction(() => !document.body.classList.contains('is-loading'), null, { timeout: 20000 });
+  assert.equal(await screen.locator('.col .team').count(), 10);
+  assert.match(await qrUrl(), /\/join\.html#k=[a-z0-9]{10}$/);
+});
+
+test('страны: добавить из каталога, переименовать, переставить, удалить — экран обновляется', async () => {
+  await adminTab('teams');
+  await admin.click('#tAddOpen');
+  await admin.waitForSelector('#catalog .cat', { timeout: 15000 });
+  await admin.fill('#catSearch', 'Япония');
+  await admin.click('#catalog .cat:not(:disabled)');
+  await admin.waitForFunction(() => document.querySelectorAll('#tList .trow').length === 11, null, { timeout: 15000 });
+  await admin.click('#dlgAdd .dlg__x');
+  await screen.waitForFunction(() => document.querySelectorAll('.col .team').length === 11, null, { timeout: 20000 });
+  const jp = admin.locator('#tList .trow[data-id="jp"]');
+  assert.equal(await jp.locator('input[data-l="kk"]').inputValue(), 'Жапония', 'название на казахском подставлено');
+  // переименовать
+  await jp.locator('input[data-l="ru"]').fill('Страна восходящего солнца');
+  await jp.locator('.ibtn--save').click();
+  await screen.waitForFunction(() => document.body.textContent.includes('Страна восходящего солнца') || document.body.textContent.includes('СТРАНА ВОСХОДЯЩЕГО СОЛНЦА'), null, { timeout: 20000 });
+  // переставить на одну позицию выше
+  await admin.locator('#tList .trow[data-id="jp"] .ibtn[title="Выше"]').click();
+  await until(() => srv.emu.sheet(srv.ssId, 'Teams').slice(1).filter((r) => r[7] === true || r[7] === 'TRUE').map((r) => r[0]).indexOf('jp') === 9);
+  // удалить (голосов за неё нет)
+  await admin.locator('#tList .trow[data-id="jp"] .ibtn--del').click();
+  await ask(admin);
+  await admin.waitForFunction(() => document.querySelectorAll('#tList .trow').length === 10, null, { timeout: 15000 });
+  await screen.waitForFunction(() => document.querySelectorAll('.col .team').length === 10, null, { timeout: 20000 });
+  assert.ok(srv.emu.sheet(srv.ssId, 'AuditLog').some((r) => r[2] === 'team:delete'));
+  await adminTab('control');
+});
+
+let A;
+let B;
+test('два независимых телефона голосуют одновременно; экран считает, но не раскрывает выбор', async () => {
+  A = await newPhone('iPhone 13');
+  B = await newPhone('Pixel 5');
+  const url = await qrUrl();
+  await Promise.all([
+    phoneVote(A.page, url, { name: 'Айдана Касымова', role: 'student', grade: '10', letter: 'А', team: 'Италия' }),
+    phoneVote(B.page, url, { name: 'Ержан Сапаров', role: 'teacher', team: 'Франция' }),
+  ]);
+  assert.equal(votesSheet().length, 2);
+  assert.equal(new Set(votesSheet().map((r) => r[4])).size, 2, 'номера голосов разные');
+  await screen.waitForFunction(() => document.querySelector('#total').textContent === '2', null, { timeout: 20000 });
+  await screen.waitForTimeout(4000); // анимации ленты
+  await shot(screen, 'screen-votes');
+  await shot(A.page, 'phone-done');
+  const text = await screen.textContent('body');
+  assert.ok(text.includes('Айдана'), 'имя ученика на экране');
+  assert.ok(!text.includes('Касымова'), 'фамилия ученика на экране не показывается');
+  // ни один ответ, полученный экраном, не содержит выбор или фамилию
+  const all = screenApi.join('\n');
+  assert.ok(screenApi.length > 2);
+  assert.ok(!all.includes('Касымова') && !all.includes('Сапаров'), 'фамилий нет в ответах экрану');
+  assert.ok(!/"teamId"|"counts"|"table"/.test(all), 'выбора нет в ответах экрану');
+  // телефоны не видят чужих данных
+  const ph = phoneApi.join('\n');
+  assert.ok(!/"counts"|"table"|"standings":\[|"revealed"/.test(ph), 'итогов и чужих голосов в ответах телефонам нет');
+  const bOnly = (await B.page.evaluate(() => document.body.textContent));
+  assert.ok(!bOnly.includes('Касымова'));
+});
+
+test('повторный голос с того же телефона и повторное открытие QR не создают второй голос', async () => {
+  // перезагрузка страницы — телефон помнит, что уже голосовал
+  await A.page.reload();
+  await step(A.page, 'done');
+  // свежий QR-код того же раунда
+  await A.page.goto(await qrUrl());
+  await step(A.page, 'done');
+  assert.equal(votesSheet().length, 2);
+});
+
+test('обрыв связи при отправке: автоматический повтор с тем же requestId не создаёт дубль', async () => {
+  const C = await newPhone('iPhone 13');
+  let dropped = 0;
+  const rids = [];
+  await C.page.route(/\/macros\/s\/.*\/exec/, async (route) => {
+    const body = route.request().postData() || '';
+    if (/"a":"vote"/.test(body)) {
+      rids.push(JSON.parse(body).rid);
+      if (!dropped) {
+        dropped++;
+        await route.fetch(); // запрос дошёл до сервера и записан…
+        return route.abort('failed'); // …а ответ «потерялся»
+      }
+    }
+    return route.continue();
+  });
+  await phoneVote(C.page, await qrUrl(), { name: 'Тимур Ахметов', role: 'student', grade: '11', letter: 'Б', team: 'Испания' });
+  assert.equal(dropped, 1);
+  assert.ok(rids.length >= 2, 'телефон повторил отправку');
+  assert.equal(new Set(rids).size, 1, 'повтор ушёл с тем же requestId');
+  assert.equal(votesSheet().length, 3, 'голос записан один раз');
+  assert.equal(votesSheet().filter((r) => r[7] === rids[0]).length, 1);
+  await C.ctx.close();
+});
+
+test('неверный QR-код и закрытое голосование', async () => {
+  const D = await newPhone('iPhone 13');
+  await D.page.goto(srv.siteUrl + 'join.html#k=zzzzzzzzzz');
+  await step(D.page, 'msg');
+  assert.match(await D.page.textContent('#msgTitle'), /QR/);
+  // организатор закрывает приём голосов
+  await admin.click('#open');
+  await ask(admin);
+  await admin.waitForFunction(() => document.querySelector('#open').getAttribute('aria-checked') === 'false', null, { timeout: 15000 });
+  await D.page.goto(await qrUrl());
+  await D.page.waitForFunction(() => /завершено/.test(document.querySelector('#msgTitle').textContent), null, { timeout: 20000 });
+  await step(D.page, 'msg');
+  // открываем снова
+  await admin.click('#open');
+  await admin.waitForFunction(() => document.querySelector('#open').getAttribute('aria-checked') === 'true', null, { timeout: 15000 });
+  await D.ctx.close();
+  assert.equal(votesSheet().length, 3);
+});
+
+test('второй раунд: новый QR, тот же человек голосует ещё раз, но не за ту же страну', async () => {
+  const oldUrl = await qrUrl();
+  await admin.click('#rNext');
+  await ask(admin);
+  await admin.waitForFunction(() => document.querySelector('#rNo').textContent === '2', null, { timeout: 15000 });
+  await screen.waitForFunction((u) => !document.querySelector('#qrUrl').textContent.includes(u.split('#k=')[1]), oldUrl, { timeout: 20000 });
+  // старый QR первого раунда больше не пускает
+  const E = await newPhone('Pixel 5');
+  await E.page.goto(oldUrl);
+  await step(E.page, 'msg');
+  await E.ctx.close();
+  // Айдана сканирует новый QR — сразу выбор страны, Италия недоступна
+  await A.page.goto(await qrUrl());
+  await step(A.page, 'team');
+  assert.equal(await A.page.locator('.tcard:has(.tcard__name:text-is("Италия"))').isDisabled(), true);
+  await pickTeam(A.page, 'Греция');
+  await step(A.page, 'done');
+  const v = votesSheet();
+  assert.equal(v.length, 4);
+  const pid = peopleSheet().find((r) => r[1] === 'Айдана Касымова')[0];
+  assert.deepEqual(v.filter((r) => r[1] === pid).map((r) => [r[2], r[3]]), [[1, 'it'], [2, 'gr']]);
+  await screen.waitForFunction(() => document.querySelector('#total').textContent === '4', null, { timeout: 20000 });
+});
+
+test('панель: изменить, добавить и удалить голос (с подтверждением), журнал', async () => {
+  await adminTab('votes');
+  await admin.click('#eye'); // показать голоса
+  await admin.waitForFunction(() => document.querySelectorAll('#vRows tr').length === 4, null, { timeout: 15000 });
+  // Ержан: Франция → Норвегия
+  const row = admin.locator('#vRows tr', { hasText: 'Ержан Сапаров' });
+  await row.locator('select').selectOption({ label: 'Норвегия' });
+  await ask(admin);
+  await until(() => votesSheet().some((r) => r[3] === 'no'));
+  assert.ok(!votesSheet().some((r) => r[3] === 'fr'), 'голос перенесён, а не скопирован');
+  // ручной голос учителю без телефона
+  await admin.fill('#addName', 'Сауле Ибраева');
+  await admin.selectOption('#addRole', 'teacher');
+  await admin.selectOption('#addTeam', { label: 'Германия' });
+  await admin.click('#addForm button[type=submit]');
+  await admin.waitForFunction(() => document.querySelectorAll('#vRows tr').length === 5, null, { timeout: 15000 });
+  assert.equal(votesSheet().filter((r) => r[5] === 'admin').length, 1);
+  // удалить голос Тимура
+  await admin.locator('#vRows tr', { hasText: 'Тимур Ахметов' }).locator('button.del').click();
+  await ask(admin);
+  await admin.waitForFunction(() => document.querySelectorAll('#vRows tr').length === 4, null, { timeout: 15000 });
+  assert.equal(votesSheet().length, 4);
+  await shot(admin, 'admin-votes');
+  assert.ok(!peopleSheet().some((r) => r[1] === 'Тимур Ахметов'));
+  // журнал действий организатора
+  await adminTab('log');
+  await admin.waitForFunction(() => /Удалён голос/.test(document.querySelector('#log').textContent), null, { timeout: 15000 });
+  const log = await admin.textContent('#log');
+  for (const s of ['Изменён голос', 'Голос добавлен вручную', 'Удалён голос', 'Начат новый раунд']) assert.ok(log.includes(s), s);
+});
+
+test('Excel и CSV совпадают с листом Votes', async () => {
+  await adminTab('excel');
+  const [dl] = await Promise.all([admin.waitForEvent('download'), admin.click('#xlDownload')]);
+  assert.match(dl.suggestedFilename(), /^golosovanie_.*\.xlsx$/);
+  const files = unzipStored(fs.readFileSync(await dl.path()));
+  assert.ok(files['xl/workbook.xml'].includes('Голоса'));
+  const sheet2 = files['xl/worksheets/sheet2.xml'];
+  const ids = [...sheet2.matchAll(/<t xml:space="preserve">(v_[A-Za-z0-9_-]+)<\/t>/g)].map((m) => m[1]).sort();
+  assert.deepEqual(ids, votesSheet().map((r) => r[0]).sort());
+  const [dl2] = await Promise.all([admin.waitForEvent('download'), admin.click('#xlCsv button[data-k="votes"]')]);
+  const csv = fs.readFileSync(await dl2.path(), 'utf8');
+  const lines = csv.trim().split(/\r\n/);
+  assert.equal(lines.length - 1, votesSheet().length);
+  assert.ok(csv.charCodeAt(0) === 0xFEFF, 'CSV с BOM для Excel');
+  // в файле нет служебных данных
+  assert.ok(!/h_[A-Za-z0-9_-]{20,}/.test(Object.values(files).join('')), 'хеши устройств не выгружаются');
+  assert.ok((await admin.getAttribute('#xlSheet', 'href')).length > 0, 'ссылка на Google Таблицу — только в панели');
+});
+
+test('церемония: места с последнего, нераскрытые не видны, клавиши на экране, победитель', async () => {
+  await adminTab('control');
+  await admin.click('#cerStart');
+  await ask(admin);
+  await screen.waitForFunction(() => document.body.classList.contains('mode-results'), null, { timeout: 20000 });
+  const before = screenApi.length;
+  await screen.waitForTimeout(3000);
+  const fresh = screenApi.slice(before).join('\n');
+  assert.ok(/"revealed":\[\]/.test(fresh), 'до первого шага места не передаются');
+  // клавиша → на большом экране открывает следующее место
+  await screen.keyboard.press('ArrowRight');
+  await admin.waitForFunction(() => /Показано 1 из/.test(document.querySelector('#cerTxt').textContent), null, { timeout: 20000 });
+  const n = Number((await admin.textContent('#cerTxt')).match(/из (\d+)/)[1]);
+  const after = screenApi.slice(-1)[0];
+  const rv = JSON.parse(after).results;
+  assert.equal(rv.revealed.length, 1);
+  assert.notEqual(rv.revealed[0].rank, 1, 'первым открывается не победитель');
+  // показать всё
+  await admin.click('#cerAll');
+  await ask(admin);
+  await admin.waitForFunction((k) => document.querySelector('#cerTxt').textContent.includes(`(${k} из ${k})`), n, { timeout: 20000 });
+  await screen.waitForFunction(() => /Победител|Winner|Жеңімпаз/i.test(document.body.textContent), null, { timeout: 30000 });
+  await screen.waitForTimeout(3000);
+  await shot(screen, 'screen-winner');
+  // во время церемонии голосовать нельзя
+  const F = await newPhone('iPhone 13');
+  await F.page.goto(await qrUrl());
+  await step(F.page, 'msg');
+  await F.ctx.close();
+  await admin.click('#cerStop');
+  await ask(admin);
+  await screen.waitForFunction(() => document.body.classList.contains('mode-vote'), null, { timeout: 20000 });
+});
+
+test('полноэкранный режим по клавише F', async () => {
+  await screen.bringToFront();
+  await screen.keyboard.press('f');
+  const fs1 = await screen.waitForFunction(() => !!document.fullscreenElement, null, { timeout: 5000 }).then(() => true, () => false);
+  console.log('# полноэкранный режим:', fs1 ? 'включился' : 'не включился (headless)');
+  if (!fs1) test.diagnostic('headless Chromium не перешёл в полноэкранный режим — проверьте вручную на проекторе');
+});
+
+test('сброс тестовых голосов: архив в таблице, страны и настройки на месте, запись в журнале', async () => {
+  await adminTab('settings');
+  await admin.click('#reset');
+  await admin.waitForSelector('#dlgAsk[open]');
+  await admin.fill('#askInput', 'СБРОС');
+  await admin.click('#askOk');
+  await admin.waitForFunction(() => document.querySelector('#stTotal').textContent === '0', null, { timeout: 20000 });
+  assert.equal(votesSheet().length, 0);
+  assert.equal(peopleSheet().length, 0);
+  const names = srv.emu.sheetNames(srv.ssId);
+  assert.ok(names.some((n) => /^Архив .* · Голоса$/.test(n)));
+  assert.equal(srv.emu.sheet(srv.ssId, 'Teams').slice(1).filter((r) => r[0]).length, 10);
+  assert.ok(srv.emu.sheet(srv.ssId, 'AuditLog').some((r) => r[2] === 'reset'));
+  await screen.waitForFunction(() => document.querySelector('#total').textContent === '0', null, { timeout: 20000 });
+  // после сброса телефон снова может голосовать
+  await A.page.goto(await qrUrl());
+  await step(A.page, 'name');
+});
+
+test('страницы без ошибок JavaScript', () => {
+  assert.deepEqual(errors.filter((e) => !/Failed to load resource/.test(e)), []);
+});

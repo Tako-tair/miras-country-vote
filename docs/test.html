@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src https://script.google.com https://script.googleusercontent.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <title>Проверка связи · сайт → Apps Script</title>
+  <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/css/fonts.css">
+  <link rel="stylesheet" href="assets/css/test.css">
+</head>
+<body>
+  <main class="wrap">
+    <h1>Проверка связи<br><small>GitHub Pages → Google Apps Script</small></h1>
+    <p class="lead">Эта страница проверяет, что сайт может отправлять запросы в Apps Script и читать ответы:
+      GET, POST, запись, чтение записанного, ошибки и переадресацию Google. Ничего в таблице не меняется.</p>
+
+    <form id="form" class="card" autocomplete="off">
+      <label for="url">Адрес веб-приложения Apps Script (заканчивается на <code>/exec</code>)</label>
+      <input id="url" type="url" inputmode="url" spellcheck="false" placeholder="https://script.google.com/macros/s/…/exec">
+      <p class="hint" id="urlHint">Адрес берётся из <code>assets/js/config.js</code>. Его можно временно заменить здесь — он не секретный.</p>
+      <button id="run" type="submit" class="btn">Проверить</button>
+    </form>
+
+    <section class="card" id="resultCard" hidden>
+      <div class="summary" id="summary"></div>
+      <ol class="steps" id="steps"></ol>
+      <button id="copy" type="button" class="btn btn--ghost">Скопировать отчёт</button>
+    </section>
+
+    <section class="card env">
+      <h2>Это устройство</h2>
+      <dl>
+        <dt>Адрес сайта</dt><dd id="envOrigin"></dd>
+        <dt>Браузер</dt><dd id="envUa"></dd>
+      </dl>
+      <p class="hint">Откройте эту страницу на iPhone (Safari) и на компьютере. Обе проверки должны быть зелёными.</p>
+    </section>
+  </main>
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/test.js"></script>
+</body>
+</html>

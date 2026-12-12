@@ -1,11 +1,17 @@
 {
   "name": "miras-country-vote",
-  "version": "3.0.0",
+  "version": "4.0.0",
   "private": true,
-  "description": "Голосование за страны по QR-коду: большой экран в стиле песенного конкурса, интрига до церемонии объявления результатов, всё хранится в SQLite",
+  "description": "Голосование за страны по QR-коду: большой экран в стиле песенного конкурса, интрига до церемонии объявления результатов. Бесплатный вариант: сайт на GitHub Pages + Google Apps Script + закрытая Google Таблица (docs/, apps-script/); прежний вариант на Node.js + SQLite (server.js) сохранён.",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "check": "node tools/check.js",
+    "test": "node tools/check.js && node --test tests/backend.test.js tests/concurrency.test.js",
+    "test:browser": "node tests/connectivity.e2e.js && node --test tests/site.e2e.js",
+    "test:all": "npm test && npm run test:browser",
+    "dev:gas": "node tools/gas-http.js",
+    "build:qr": "node tools/build-qr.js"
   },
   "engines": {
     "node": ">=22.13"

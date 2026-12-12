@@ -346,6 +346,16 @@ test('Excel и CSV совпадают с листом Votes', async () => {
   assert.ok((await admin.getAttribute('#xlSheet', 'href')).length > 0, 'ссылка на Google Таблицу — только в панели');
 });
 
+// Все ячейки табло итогов действительно видны (а не только есть в DOM):
+// ждём конца анимации шага, даём табло перерисоваться и проверяем прозрачность каждой ячейки
+async function boardVisible(page, minShown) {
+  await page.waitForFunction((k) => document.querySelector('#reveal').hidden &&
+    document.querySelectorAll('#board .slot.is-shown').length >= k, minShown, { timeout: 30000 });
+  await page.waitForTimeout(1500);
+  const ops = await page.$$eval('#board .slot', (sl) => sl.map((x) => getComputedStyle(x).opacity));
+  assert.ok(ops.length > 0 && ops.every((o) => o === '1'), 'табло итогов видно целиком, прозрачность ячеек: ' + ops.join(','));
+}
+
 test('церемония: места с последнего, нераскрытые не видны, клавиши на экране, победитель', async () => {
   await adminTab('control');
   await admin.click('#cerStart');
@@ -363,12 +373,15 @@ test('церемония: места с последнего, нераскрыт
   const rv = JSON.parse(after).results;
   assert.equal(rv.revealed.length, 1);
   assert.notEqual(rv.revealed[0].rank, 1, 'первым открывается не победитель');
+  // после шага табло не пропадает: открытое место и «?» видны
+  await boardVisible(screen, 1);
   // показать всё
   await admin.click('#cerAll');
   await ask(admin);
   await admin.waitForFunction((k) => document.querySelector('#cerTxt').textContent.includes(`(${k} из ${k})`), n, { timeout: 20000 });
   await screen.waitForFunction(() => /Победител|Winner|Жеңімпаз/i.test(document.body.textContent), null, { timeout: 30000 });
-  await screen.waitForTimeout(3000);
+  await boardVisible(screen, n);
+  await screen.waitForTimeout(1500);
   await shot(screen, 'screen-winner');
   // во время церемонии голосовать нельзя
   const F = await newPhone('iPhone 13');

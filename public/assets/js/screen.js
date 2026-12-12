@@ -649,7 +649,8 @@
 
   function fillSlot(s, e, state) {
     s.entry = e;
-    s.slot.className = 'slot';
+    // класс 'in' (видимость ячейки) сохраняем: без него ячейка табло прозрачна
+    s.slot.className = s.slot.classList.contains('in') ? 'slot in' : 'slot';
     s.slot.style.setProperty('--i', String(S.slots.indexOf(s)));
     if (!e) {
       s.slot.classList.add('is-q');

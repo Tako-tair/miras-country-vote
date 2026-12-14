@@ -56,7 +56,9 @@ async function step(page, name, timeout = 20000) {
       msg: document.querySelector('#msgTitle') && document.querySelector('#msgTitle').textContent,
       toast: document.querySelector('#toast') && document.querySelector('#toast').textContent,
     })).catch(() => null);
-    throw new Error(`ждали шаг «${name}», а на телефоне: ${JSON.stringify(st)}`);
+    // последние ответы API телефонам — чтобы по тексту ошибки было видно, что ответил сервер
+    const last = phoneApi.slice(-3).map((t) => String(t).slice(0, 400));
+    throw new Error(`ждали шаг «${name}», а на телефоне: ${JSON.stringify(st)}; последние ответы API: ${JSON.stringify(last)}`);
   }
 }
 async function pickTeam(page, team) {
@@ -290,12 +292,20 @@ test('второй раунд: новый QR, тот же человек гол�
   await admin.click('#rNext');
   await ask(admin);
   await admin.waitForFunction(() => document.querySelector('#rNo').textContent === '2', null, { timeout: 15000 });
+  // ждём именно второй раунд на экране: «другой QR» мог оказаться обычной сменой кода раз в минуту
+  // ещё в первом раунде — такой код сервер уже не примет, и тест падал бы от совпадения по времени
+  await screen.waitForFunction(() => { const t = document.querySelector('#roundTag'); return t && !t.hidden && /2/.test(t.textContent); }, null, { timeout: 20000 });
   await screen.waitForFunction((u) => !document.querySelector('#qrUrl').textContent.includes(u.split('#k=')[1]), oldUrl, { timeout: 20000 });
   // старый QR первого раунда больше не пускает
   const E = await newPhone('Pixel 5');
   await E.page.goto(oldUrl);
   await step(E.page, 'msg');
   await E.ctx.close();
+  // Айдана (голосовала в первом раунде) открывает старый QR — её просят отсканировать код ещё раз,
+  // а не показывают молча прошлый голос
+  await A.page.goto(oldUrl);
+  await step(A.page, 'msg');
+  assert.match(await A.page.textContent('#msgTitle'), /QR/);
   // Айдана сканирует новый QR — сразу выбор страны, Италия недоступна
   await A.page.goto(await qrUrl());
   await step(A.page, 'team');
@@ -431,6 +441,40 @@ test('сброс тестовых голосов: архив в таблице, 
   // после сброса телефон снова может голосовать
   await A.page.goto(await qrUrl());
   await step(A.page, 'name');
+});
+
+test('плавность: экономный режим ?fx=lite выключает лучи и запоминается, ?fx=full возвращает полный', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const p = await ctx.newPage();
+  watch(p, 'fx');
+  const lite = () => p.evaluate(() => document.documentElement.classList.contains('fx-lite'));
+  const beams = () => p.evaluate(() => getComputedStyle(document.querySelector('.stage__beams')).display);
+  await p.goto(srv.siteUrl + 'index.html?fx=full');
+  assert.equal(await lite(), false);
+  assert.equal(await beams(), 'block');
+  await p.goto(srv.siteUrl + 'index.html?fx=lite');
+  assert.equal(await lite(), true);
+  assert.equal(await beams(), 'none');
+  // выбор запомнился на этом устройстве — и на других страницах тоже
+  await p.goto(srv.siteUrl + 'screen.html');
+  assert.equal(await lite(), true);
+  await p.waitForSelector('#qrUrl');
+  await p.goto(srv.siteUrl + 'index.html?fx=full');
+  assert.equal(await lite(), false);
+  await p.goto(srv.siteUrl + 'index.html');
+  assert.equal(await lite(), false);
+  // на фоне двигаются только transform и opacity: никаких анимированных фильтров и наложений
+  const heavy = await p.evaluate(() => [...document.querySelectorAll('*')].flatMap((el) => {
+    const out = [];
+    for (const pseudo of [null, '::before', '::after']) {
+      const cs = getComputedStyle(el, pseudo);
+      if (cs.mixBlendMode !== 'normal') out.push(el.className + (pseudo || '') + ' mix-blend-mode');
+      if (cs.backdropFilter && cs.backdropFilter !== 'none') out.push(el.className + (pseudo || '') + ' backdrop-filter');
+    }
+    return out;
+  }));
+  assert.deepEqual(heavy, []);
+  await ctx.close();
 });
 
 test('страницы без ошибок JavaScript', () => {

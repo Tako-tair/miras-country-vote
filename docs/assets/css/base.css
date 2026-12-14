@@ -44,104 +44,44 @@ body {
 button { font: inherit; color: inherit; cursor: pointer; }
 input { font: inherit; }
 
-/* Фон-сцена (используется на всех страницах) */
+/* ── Фон-сцена (используется на всех страницах) ──
+   Правило плавности: всё, что двигается, двигается только через transform и opacity
+   небольших слоёв. Большие слои (градиенты, свечение, LED-стена, цветокоррекция)
+   неподвижны и рисуются один раз — видеокарте не приходится пересчитывать их каждый кадр.
+   Никаких анимированных filter / blur / mix-blend-mode / mask на больших площадях. */
 .stage {
   position: fixed;
   inset: 0;
   overflow: hidden;
   pointer-events: none;
   z-index: 0;
-  background:
+  contain: strict;
+  background-color: #050B2D;
+  background-image:
+    /* цветокоррекция: тёплый свет сверху, бирюзовая и розовая тени по углам, мягкая виньетка */
+    radial-gradient(135% 105% at 50% 45%, rgba(1, 3, 18, 0) 58%, rgba(1, 3, 18, 0.42) 100%),
+    radial-gradient(70% 42% at 50% -8%, rgba(255, 214, 140, 0.12), rgba(255, 214, 140, 0) 70%),
+    radial-gradient(55% 55% at -6% 106%, rgba(34, 211, 238, 0.12), rgba(34, 211, 238, 0) 70%),
+    radial-gradient(50% 50% at 106% 106%, rgba(255, 79, 184, 0.10), rgba(255, 79, 184, 0) 70%),
+    /* сцена */
     radial-gradient(120% 80% at 50% 112%, rgba(240, 190, 80, 0.22) 0%, rgba(240, 190, 80, 0) 46%),
     radial-gradient(90% 70% at 50% -12%, #1B3796 0%, rgba(27, 55, 150, 0) 62%),
     linear-gradient(180deg, #071243 0%, #050B2D 55%, #03061B 100%);
 }
+/* цветные пятна света — неподвижные, рисуются вместе с фоном */
 .stage__glow {
   position: absolute;
   width: 70vmax;
   height: 70vmax;
   border-radius: 50%;
   opacity: 0.55;
-  will-change: transform;
 }
-.stage__glow--a {
-  left: -25vmax; top: -20vmax;
-  background: radial-gradient(circle, rgba(132, 98, 255, 0.55) 0%, rgba(132, 98, 255, 0) 62%);
-  animation: drift-a 26s ease-in-out infinite alternate;
-}
-.stage__glow--b {
-  right: -28vmax; top: 5vmax;
-  background: radial-gradient(circle, rgba(79, 163, 255, 0.42) 0%, rgba(79, 163, 255, 0) 62%);
-  animation: drift-b 31s ease-in-out infinite alternate;
-}
-.stage__glow--c {
-  left: 20vmax; bottom: -45vmax;
-  background: radial-gradient(circle, rgba(255, 79, 184, 0.26) 0%, rgba(255, 79, 184, 0) 60%);
-  animation: drift-c 37s ease-in-out infinite alternate;
-}
-.stage__glow--d {
-  right: -30vmax; bottom: -40vmax;
-  background: radial-gradient(circle, rgba(34, 211, 238, 0.24) 0%, rgba(34, 211, 238, 0) 60%);
-  animation: drift-d 29s ease-in-out infinite alternate;
-}
-@keyframes drift-d { to { transform: translate(-14vmax, -12vmax) scale(1.12); } }
+.stage__glow--a { left: -18vmax; top: -14vmax; background: radial-gradient(circle, rgba(132, 98, 255, 0.55) 0%, rgba(132, 98, 255, 0) 62%); }
+.stage__glow--b { right: -34vmax; top: 12vmax; background: radial-gradient(circle, rgba(79, 163, 255, 0.42) 0%, rgba(79, 163, 255, 0) 62%); }
+.stage__glow--c { left: 12vmax; bottom: -50vmax; background: radial-gradient(circle, rgba(255, 79, 184, 0.26) 0%, rgba(255, 79, 184, 0) 60%); }
+.stage__glow--d { right: -36vmax; bottom: -44vmax; background: radial-gradient(circle, rgba(34, 211, 238, 0.24) 0%, rgba(34, 211, 238, 0) 60%); }
 
-/* Падающие звёзды: редкие золотые росчерки по небу сцены */
-.stage::before, .stage::after {
-  content: '';
-  position: absolute;
-  z-index: 1;
-  top: 8%; left: 70%;
-  width: 24vmin; height: 2px;
-  border-radius: 2px;
-  background: linear-gradient(90deg, rgba(255, 236, 190, 0), rgba(255, 236, 190, .85) 78%, #fff);
-  box-shadow: 0 0 12px rgba(255, 226, 160, .75);
-  transform-origin: 100% 50%;
-  opacity: 0;
-  animation: shoot 11s linear 2.5s infinite;
-  will-change: transform, opacity;
-}
-.stage::after { top: 26%; left: 34%; width: 17vmin; animation-duration: 15s; animation-delay: 9s; }
-@keyframes shoot {
-  0% { opacity: 0; transform: rotate(152deg) translateX(0); }
-  1.5% { opacity: 1; }
-  8% { opacity: 0; transform: rotate(152deg) translateX(55vmax); }
-  100% { opacity: 0; transform: rotate(152deg) translateX(55vmax); }
-}
-@keyframes drift-a { to { transform: translate(14vmax, 10vmax) scale(1.1); } }
-@keyframes drift-b { to { transform: translate(-12vmax, 14vmax) scale(0.9); } }
-@keyframes drift-c { to { transform: translate(-16vmax, -8vmax) scale(1.15); } }
-
-/* Лучи прожекторов */
-.stage__beams { position: absolute; inset: 0; }
-.stage__beams i {
-  position: absolute;
-  top: -6vh;
-  left: 50%;
-  width: 240vmax;
-  height: 140vh;
-  margin-left: -120vmax;
-  transform-origin: 50% 0;
-  background: conic-gradient(from 180deg at 50% 0%,
-    transparent 0deg 172deg,
-    var(--beam, rgba(255, 226, 150, 0.22)) 180deg,
-    transparent 188deg 360deg);
-  -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.6) 45%, transparent 85%);
-  mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.6) 45%, transparent 85%);
-  mix-blend-mode: screen;
-  will-change: transform;
-}
-.stage__beams i:nth-child(1) { --beam: rgba(255, 222, 140, 0.20); left: 12%; animation: beam 11s ease-in-out infinite alternate; }
-.stage__beams i:nth-child(2) { --beam: rgba(124, 92, 255, 0.26); left: 30%; animation: beam 14s ease-in-out -4s infinite alternate-reverse; }
-.stage__beams i:nth-child(3) { --beam: rgba(79, 163, 255, 0.20); left: 50%; animation: beam 17s ease-in-out -8s infinite alternate; }
-.stage__beams i:nth-child(4) { --beam: rgba(255, 79, 184, 0.18); left: 70%; animation: beam 13s ease-in-out -2s infinite alternate-reverse; }
-.stage__beams i:nth-child(5) { --beam: rgba(255, 222, 140, 0.20); left: 88%; animation: beam 12s ease-in-out -6s infinite alternate; }
-@keyframes beam {
-  0% { transform: rotate(-24deg); }
-  100% { transform: rotate(24deg); }
-}
-
-/* LED-стена из точек */
+/* LED-стена из точек и тёплый свет на полу — тоже неподвижны */
 .stage__led {
   position: absolute;
   inset: 0;
@@ -157,31 +97,83 @@ input { font: inherit; }
   height: 40vh;
   background: radial-gradient(50% 60% at 50% 50%, rgba(245, 207, 114, 0.22), rgba(245, 207, 114, 0) 70%);
 }
-.stage__sparkles { position: absolute; inset: 0; width: 100%; height: 100%; }
+.stage__sparkles { position: absolute; left: 0; top: 0; width: 100%; height: 21%; }
 
-/* ── Цветокоррекция поверх всей страницы ──
-   тёплый свет сверху, холодные бирюзовые и розовые тени по углам, мягкая виньетка.
-   Слой прозрачен для кликов и не меняется во времени — телефоны его не замечают. */
-body::after {
+/* Лучи прожекторов: узкие слои с готовой картинкой луча (мягкие края и затухание уже
+   внутри SVG), качаются только поворотом — видеокарта просто поворачивает готовую текстуру. */
+.stage__beams { position: absolute; inset: 0; }
+.stage__beams i {
+  position: absolute;
+  top: -8vh;
+  left: 50%;
+  width: 44vh;
+  height: 118vh;
+  margin-left: -22vh;
+  transform-origin: 50% 0;
+  background: url(../img/beam-gold.svg) center / 100% 100% no-repeat;
+  backface-visibility: hidden;
+}
+.stage__beams i:nth-child(1) { left: 18%; animation: beam 13s ease-in-out -3s infinite alternate; }
+.stage__beams i:nth-child(2) { left: 50%; background-image: url(../img/beam-violet.svg); animation: beam 17s ease-in-out -9s infinite alternate-reverse; }
+.stage__beams i:nth-child(3) { left: 82%; background-image: url(../img/beam-blue.svg); animation: beam 15s ease-in-out -6s infinite alternate; }
+.stage__beams i:nth-child(n+4) { display: none; }
+/* на узком экране телефона — два луча поуже: меньше площадь, которую видеокарта рисует каждый кадр */
+@media (max-width: 600px) {
+  .stage__beams i { width: 34vh; margin-left: -17vh; }
+  .stage__beams i:nth-child(1) { left: 22%; }
+  .stage__beams i:nth-child(2) { display: none; }
+  .stage__beams i:nth-child(3) { left: 78%; }
+}
+@keyframes beam {
+  0% { transform: rotate(-22deg); }
+  100% { transform: rotate(22deg); }
+}
+
+/* Падающие звёзды: редкие золотые росчерки по небу сцены (маленькие слои, только transform/opacity) */
+.stage__beams::before, .stage__beams::after {
   content: '';
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  pointer-events: none;
-  background:
-    radial-gradient(70% 42% at 50% -8%, rgba(255, 214, 140, 0.10), rgba(255, 214, 140, 0) 70%),
-    radial-gradient(55% 55% at -6% 106%, rgba(34, 211, 238, 0.10), rgba(34, 211, 238, 0) 70%),
-    radial-gradient(50% 50% at 106% 106%, rgba(255, 79, 184, 0.09), rgba(255, 79, 184, 0) 70%),
-    radial-gradient(135% 105% at 50% 45%, rgba(1, 3, 18, 0) 58%, rgba(1, 3, 18, 0.40) 100%);
+  position: absolute;
+  top: 8%; left: 70%;
+  width: 24vmin; height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, rgba(255, 236, 190, 0), rgba(255, 236, 190, .85) 78%, #fff);
+  box-shadow: 0 0 12px rgba(255, 226, 160, .75);
+  transform-origin: 100% 50%;
+  opacity: 0;
+  animation: shoot 11s linear 2.5s infinite;
 }
-/* в рабочей панели — без виньетки, чтобы таблицы по краям не темнели */
-body.admin::after {
-  background:
-    radial-gradient(70% 42% at 50% -8%, rgba(255, 214, 140, 0.07), rgba(255, 214, 140, 0) 70%),
-    radial-gradient(55% 55% at -6% 106%, rgba(34, 211, 238, 0.06), rgba(34, 211, 238, 0) 70%);
+.stage__beams::after { top: 26%; left: 34%; width: 17vmin; animation-duration: 15s; animation-delay: 9s; }
+@keyframes shoot {
+  0% { opacity: 0; transform: rotate(152deg) translateX(0); }
+  1.5% { opacity: 1; }
+  8% { opacity: 0; transform: rotate(152deg) translateX(55vmax); }
+  100% { opacity: 0; transform: rotate(152deg) translateX(55vmax); }
 }
-/* флаги чуть сочнее */
-img[src*="flags/"] { filter: saturate(1.14) contrast(1.03); }
+
+/* Мерцающие звёзды на фоне: крошечные слои, только opacity и transform */
+.twinkles i { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: #FFE9AE; box-shadow: 0 0 8px 2px rgba(255, 220, 140, .6); opacity: 0; animation: twinkle 4s ease-in-out infinite; }
+.twinkles i:nth-child(1) { left: 8%; top: 12%; animation-delay: 0s; }
+.twinkles i:nth-child(2) { left: 86%; top: 8%; animation-delay: 1.3s; }
+.twinkles i:nth-child(3) { left: 72%; top: 28%; animation-delay: 2.1s; }
+.twinkles i:nth-child(4) { left: 18%; top: 38%; animation-delay: .7s; }
+.twinkles i:nth-child(5) { left: 92%; top: 52%; animation-delay: 3.1s; }
+.twinkles i:nth-child(6) { left: 5%; top: 64%; animation-delay: 1.8s; }
+.twinkles i:nth-child(7) { left: 60%; top: 72%; animation-delay: 2.7s; }
+.twinkles i:nth-child(8) { left: 34%; top: 86%; animation-delay: .3s; }
+.twinkles i:nth-child(9) { left: 82%; top: 90%; animation-delay: 2.4s; }
+.twinkles i:nth-child(10) { left: 46%; top: 5%; animation-delay: 3.5s; }
+.twinkles i:nth-child(11) { left: 26%; top: 20%; animation-delay: 1s; width: 2px; height: 2px; }
+.twinkles i:nth-child(12) { left: 66%; top: 46%; animation-delay: 3.8s; width: 2px; height: 2px; }
+.twinkles i:nth-child(13) { left: 40%; top: 30%; animation-delay: 1.6s; }
+.twinkles i:nth-child(14) { left: 12%; top: 80%; animation-delay: 3.3s; }
+.twinkles i:nth-child(15) { left: 54%; top: 58%; animation-delay: .9s; }
+.twinkles i:nth-child(16) { left: 76%; top: 64%; animation-delay: 2.9s; width: 2px; height: 2px; }
+.twinkles i:nth-child(17) { left: 96%; top: 22%; animation-delay: 1.1s; }
+.twinkles i:nth-child(18) { left: 28%; top: 54%; animation-delay: 3.6s; width: 2px; height: 2px; }
+@keyframes twinkle { 0%, 100% { opacity: 0; transform: scale(.4); } 50% { opacity: .9; transform: scale(1.2); } }
+
+/* Экономный режим (слабое устройство или ?fx=lite): сцена полностью неподвижна */
+.fx-lite .stage__beams, .fx-lite .twinkles { display: none; }
 
 /* Золотой текст */
 .gold-text {
@@ -189,12 +181,8 @@ img[src*="flags/"] { filter: saturate(1.14) contrast(1.03); }
   background-size: 250% 100%;
   -webkit-background-clip: text;
   background-clip: text;
+  background-position: 40% 0;
   color: transparent;
-  animation: shine 7s linear infinite;
-}
-@keyframes shine {
-  0% { background-position: 120% 0; }
-  100% { background-position: -130% 0; }
 }
 
 .btn-gold {
@@ -214,13 +202,14 @@ img[src*="flags/"] { filter: saturate(1.14) contrast(1.03); }
 .btn-gold::after {
   content: '';
   position: absolute;
-  top: 0; bottom: 0; left: -60%;
+  top: 0; bottom: 0; left: 0;
   width: 40%;
   background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.65), transparent);
-  transform: skewX(-20deg);
+  transform: translateX(-150%) skewX(-20deg);
   animation: btn-shine 3.6s ease-in-out infinite;
 }
-@keyframes btn-shine { 0%, 60% { left: -60%; } 100% { left: 130%; } }
+/* блик пробегает по кнопке: только transform (ширина блика — 40% кнопки) */
+@keyframes btn-shine { 0%, 60% { transform: translateX(-150%) skewX(-20deg); } 100% { transform: translateX(325%) skewX(-20deg); } }
 .btn-gold:active { transform: scale(0.97); }
 .btn-gold:disabled { filter: grayscale(0.7) brightness(0.7); cursor: not-allowed; box-shadow: none; }
 .btn-gold:disabled::after { display: none; }
@@ -245,6 +234,8 @@ img[src*="flags/"] { filter: saturate(1.14) contrast(1.03); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .stage__glow, .stage__beams i, .gold-text, .btn-gold::after { animation: none !important; }
-  .stage::before, .stage::after { display: none; }
+  .stage__beams i, .btn-gold::after { animation: none !important; }
+  .stage__beams::before, .stage__beams::after, .twinkles { display: none; }
 }
+/* экономный режим: без бегущих бликов и падающих звёзд */
+.fx-lite .btn-gold::after { animation: none; display: none; }

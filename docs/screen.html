@@ -9,6 +9,7 @@
   <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/css/fonts.css">
   <link rel="stylesheet" href="assets/css/base.css">
+  <script src="assets/js/fx.js"></script>
   <link rel="stylesheet" href="assets/css/screen.css">
 </head>
 <body class="screen is-loading mode-vote">
@@ -18,12 +19,13 @@
     <div class="stage__glow stage__glow--c"></div>
     <div class="stage__glow stage__glow--d"></div>
     <div class="stage__led"></div>
-    <div class="stage__beams"><i></i><i></i><i></i><i></i><i></i></div>
     <div class="stage__floor"></div>
+    <div class="stage__beams"><i></i><i></i><i></i></div>
+    <div class="twinkles"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <canvas class="stage__sparkles" id="sparkles"></canvas>
   </div>
   <!-- звёзды голосов: летят снизу вверх и остаются «звёздным небом» наверху -->
-  <canvas class="flystars" id="flyStars"></canvas>
+  <canvas class="flystars is-idle" id="flyStars"></canvas>
 
   <header class="top">
     <div class="brand">
@@ -106,7 +108,7 @@
   </div>
   <div class="milestone" id="milestone" hidden><b id="msNum"></b><span id="msTxt"></span></div>
   <div class="fly-layer" id="flyLayer"></div>
-  <canvas class="confetti" id="confetti"></canvas>
+  <canvas class="confetti is-idle" id="confetti"></canvas>
 
   <div class="toast" id="toast" hidden></div>
   <div class="hint" id="hint"></div>

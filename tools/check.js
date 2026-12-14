@@ -3,7 +3,8 @@
  * Быстрая проверка перед публикацией:
  *   1) синтаксис всех JavaScript-файлов (сайт docs/, Apps Script, тесты, инструменты, версия на Node.js);
  *   2) JSON-файлы читаются;
- *   3) в публичных файлах сайта (docs/) нет секретов и ссылок на Google Таблицу.
+ *   3) в публичных файлах сайта (docs/) нет секретов и ссылок на Google Таблицу;
+ *   4) анимации сайта не тормозят: только transform и opacity, без размытия фона и наложения.
  * Запуск: node tools/check.js
  */
 const fs = require('fs');
@@ -82,6 +83,27 @@ for (const f of walk(path.join(ROOT, 'docs'), ['.js', '.html', '.json', '.css'])
   if (f.endsWith('.html') && /<script>(?!\s*<\/script>)|\son[a-z]+="/i.test(src)) fail(f, 'встроенный скрипт или обработчик (CSP их блокирует)');
   if (f.endsWith('.html') && /\sstyle="/i.test(src)) fail(f, 'встроенный стиль style="…" (CSP style-src \'self\' его блокирует) — используйте класс');
 }
+// 4. плавность: анимации сайта меняют только transform и opacity (это делает видеокарта, без перерисовки).
+//    Размытие фона и режимы наложения пересчитываются каждый кадр — их в стилях сайта нет совсем.
+//    Короткие разовые вспышки (подсветка при событии, меньше секунды-двух) перечислены явно.
+const ONE_OFF = new Set(['bump', 'catAdd', 'fresh', 'draw', 'vbump', 'mflip', 'fchipglow', 'slotflash', 'rpop']);
+for (const f of walk(path.join(ROOT, 'docs'), ['.css'])) {
+  const css = fs.readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  if (/backdrop-filter\s*:/.test(css)) fail(f, 'backdrop-filter: размытие фона пересчитывается каждый кадр и тормозит телефоны');
+  if (/mix-blend-mode\s*:/.test(css)) fail(f, 'mix-blend-mode: режим наложения пересчитывается каждый кадр');
+  const kf = /@keyframes\s+([\w-]+)\s*\{/g;
+  let k;
+  while ((k = kf.exec(css))) {
+    let depth = 1;
+    let i = kf.lastIndex;
+    while (depth && i < css.length) { if (css[i] === '{') depth++; else if (css[i] === '}') depth--; i++; }
+    const body = css.slice(kf.lastIndex, i - 1).replace(/[^{};]*\{/g, '{');
+    const props = new Set((body.match(/[a-z-]+(?=\s*:)/g) || []));
+    const extra = [...props].filter((p) => p !== 'transform' && p !== 'opacity');
+    if (extra.length && !ONE_OFF.has(k[1])) fail(f, `@keyframes ${k[1]} меняет ${extra.join(', ')} — это перерисовка каждый кадр; анимируйте только transform и opacity`);
+  }
+}
+
 const cfg = fs.readFileSync(path.join(ROOT, 'docs', 'assets', 'js', 'config.js'), 'utf8');
 const m = /apiUrl:\s*'([^']*)'/.exec(cfg);
 if (m && m[1] && !/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(m[1])) {

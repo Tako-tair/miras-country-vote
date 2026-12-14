@@ -1107,6 +1107,10 @@
     renderMarquee();
     $('#name').value = S.form.name;
     $$('.role').forEach((x) => x.classList.toggle('sel', x.dataset.role === S.form.role));
+    // Человек уже голосовал раньше и отсканировал устаревший код (например, в первые секунды нового раунда
+    // экран ещё показывал прежний QR): просим отсканировать ещё раз, а не показываем молча прошлый голос
+    const d = S.data;
+    if (e === 'expired' && d.person && !d.vote && d.open && d.stage === 'vote' && !d.ticket) return showMsg('expired');
     route();
     if (e === 'rate') toast(t().e.rate);
   }

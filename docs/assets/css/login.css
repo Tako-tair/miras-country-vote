@@ -5,9 +5,9 @@ html, body { height: 100%; }
   padding: 40px 32px 32px;
   border-radius: 28px;
   text-align: center;
-  background: linear-gradient(180deg, rgba(22, 44, 110, .75), rgba(8, 18, 54, .85));
+  /* без backdrop-filter: размытие фона пересчитывалось бы каждый кадр, пока качаются лучи */
+  background: linear-gradient(180deg, rgba(24, 46, 114, .93), rgba(8, 18, 54, .96));
   box-shadow: inset 0 0 0 1px rgba(245, 207, 114, .28), 0 30px 80px -20px rgba(0, 0, 0, .8), 0 0 60px rgba(124, 92, 255, .2);
-  backdrop-filter: blur(10px);
 }
 .login__star { width: 44px; height: 44px; fill: var(--gold-300); filter: drop-shadow(0 0 12px rgba(245, 207, 114, .7)); }
 .login h1 { font-family: var(--font-display); font-weight: 900; font-size: 26px; margin: 14px 0 8px; text-transform: uppercase; }
@@ -43,8 +43,8 @@ body.home { min-height: 100%; overflow-x: hidden; }
   padding: max(28px, env(safe-area-inset-top)) 20px max(28px, env(safe-area-inset-bottom));
   text-align: center;
 }
-/* появление блоков по очереди */
-.hero > * { animation: herorise 1s var(--ease-out) both; }
+/* появление блоков по очереди: только opacity и transform; после появления слои освобождаются */
+.hero > * { animation: herorise .9s var(--ease-out) backwards; }
 .hero > :nth-child(1) { animation-delay: .05s; }
 .hero > :nth-child(2) { animation-delay: .15s; }
 .hero > :nth-child(3) { animation-delay: .28s; }
@@ -53,8 +53,8 @@ body.home { min-height: 100%; overflow-x: hidden; }
 .hero > :nth-child(6) { animation-delay: .7s; }
 .hero > :nth-child(7) { animation-delay: .8s; }
 @keyframes herorise {
-  from { opacity: 0; transform: translateY(26px) scale(.98); filter: blur(6px); }
-  to { opacity: 1; transform: none; filter: none; }
+  from { opacity: 0; transform: translateY(26px) scale(.98); }
+  to { opacity: 1; transform: none; }
 }
 
 .hero__kicker {
@@ -78,9 +78,11 @@ body.home { min-height: 100%; overflow-x: hidden; }
   line-height: 1.02;
   letter-spacing: -.01em;
   text-transform: uppercase;
-  filter: drop-shadow(0 6px 30px rgba(233, 185, 73, .38));
-  transition: opacity .45s ease, transform .45s var(--ease-out), filter .45s ease;
+  transition: opacity .45s ease, transform .45s var(--ease-out);
 }
+/* золотое свечение — на самом тексте: оно рисуется один раз и не пересчитывается,
+   пока за заголовком «дышит» прожектор */
+.hero__title .gold-text { display: inline-block; filter: drop-shadow(0 6px 30px rgba(233, 185, 73, .38)); }
 /* мягкий прожектор за заголовком */
 .hero__title::before {
   content: '';
@@ -100,7 +102,7 @@ body.home { min-height: 100%; overflow-x: hidden; }
   color: var(--ink-2);
   transition: opacity .45s ease, transform .45s var(--ease-out);
 }
-body.lang-out .hero__title, body.lang-out .hero__sub { opacity: 0; transform: translateY(-10px); filter: blur(4px); }
+body.lang-out .hero__title, body.lang-out .hero__sub { opacity: 0; transform: translateY(-10px); }
 
 /* лента флагов */
 .hero__flags {
@@ -127,9 +129,7 @@ body.lang-out .hero__title, body.lang-out .hero__sub { opacity: 0; transform: tr
   object-fit: cover;
   border-radius: 9px;
   box-shadow: 0 0 0 1px rgba(255, 255, 255, .2), 0 10px 22px -10px rgba(0, 0, 0, .8);
-  animation: hfloat 3.2s ease-in-out var(--d, 0s) infinite alternate;
 }
-@keyframes hfloat { from { transform: translateY(-3px) rotate(-1.5deg); } to { transform: translateY(3px) rotate(1.5deg); } }
 
 /* карточки-кнопки */
 .hero__cards { width: min(560px, 100%); display: grid; gap: 14px; margin-top: 6px; }
@@ -152,27 +152,26 @@ body.lang-out .hero__title, body.lang-out .hero__sub { opacity: 0; transform: tr
 }
 .hcard:hover, .hcard:focus-visible { transform: translateY(-3px); box-shadow: inset 0 0 0 1px rgba(245, 207, 114, .5), 0 30px 60px -24px rgba(0, 0, 0, .9), 0 0 40px rgba(245, 207, 114, .14); outline: none; }
 .hcard:active { transform: scale(.985); }
-/* главная карточка: золотая рамка, по которой бежит свет */
-.hcard--main { box-shadow: 0 26px 60px -22px rgba(233, 185, 73, .45), 0 0 50px rgba(124, 92, 255, .18); }
+/* главная карточка: золотая рамка-градиент (рисуется один раз) и пробегающий блик (только transform) */
+.hcard--main {
+  border: 1.5px solid transparent;
+  padding: 16.5px 18.5px;
+  background:
+    linear-gradient(180deg, rgba(30, 56, 136, .96), rgba(10, 22, 64, .98)) padding-box,
+    linear-gradient(120deg, #FFE9AE, rgba(245, 207, 114, .25) 30%, rgba(124, 92, 255, .7) 55%, rgba(34, 211, 238, .55) 72%, #FFE9AE) border-box;
+  box-shadow: 0 26px 60px -22px rgba(233, 185, 73, .45), 0 0 50px rgba(124, 92, 255, .18);
+}
 .hcard--main::before {
   content: '';
   position: absolute;
-  z-index: -2;
-  left: 50%; top: 50%;
-  width: 160%; aspect-ratio: 1;
-  transform: translate(-50%, -50%);
-  background: conic-gradient(from 0deg, rgba(245, 207, 114, .15), #FFE9AE, rgba(245, 207, 114, .15) 25%, rgba(124, 92, 255, .6) 50%, rgba(34, 211, 238, .5) 62%, rgba(245, 207, 114, .15) 75%, #FFE9AE);
-  animation: ring 6s linear infinite;
-}
-.hcard--main::after {
-  content: '';
-  position: absolute;
   z-index: -1;
-  inset: 1.5px;
-  border-radius: 20.5px;
-  background: linear-gradient(180deg, rgba(30, 56, 136, .96), rgba(10, 22, 64, .98));
+  top: 0; bottom: 0; left: 0;
+  width: 34%;
+  background: linear-gradient(100deg, transparent, rgba(255, 233, 174, .16), transparent);
+  transform: translateX(-120%) skewX(-18deg);
+  animation: cardshine 5.5s ease-in-out 1.6s infinite;
 }
-@keyframes ring { to { transform: translate(-50%, -50%) rotate(360deg); } }
+@keyframes cardshine { 0% { transform: translateX(-120%) skewX(-18deg); } 30%, 100% { transform: translateX(320%) skewX(-18deg); } }
 
 .hcard__icon {
   position: relative;
@@ -223,8 +222,11 @@ body.lang-out .hero__title, body.lang-out .hero__sub { opacity: 0; transform: tr
 .hero__small:hover { color: var(--ink-2); }
 
 @media (prefers-reduced-motion: reduce) {
-  .hero > *, .hero__track, .hflag, .hcard--main::before, .hcard__icon--qr i, .hero__title::before { animation: none !important; }
+  .hero > *, .hero__track, .hcard--main::before, .hcard__icon--qr i, .hero__title::before { animation: none !important; }
 }
+/* экономный режим: без бликов и «дыхания» прожектора за заголовком (лента флагов остаётся — она лёгкая) */
+.fx-lite .hcard--main::before { animation: none; display: none; }
+.fx-lite .hero__title::before { animation: none; }
 @media (max-width: 560px) {
   .hero__kicker { letter-spacing: .22em; }
   .hero__kicker::before, .hero__kicker::after { display: none; }

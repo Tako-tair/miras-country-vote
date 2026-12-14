@@ -946,7 +946,7 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
   function kick() {
-    if (!confRunning) { confRunning = true; requestAnimationFrame(confLoop); }
+    if (!confRunning) { confRunning = true; confCanvas.classList.remove('is-idle'); requestAnimationFrame(confLoop); }
   }
   function part(x, y, vx, vy, k, color, max, g) {
     return {
@@ -1024,61 +1024,39 @@
     }
     cctx.globalAlpha = 1;
     if (confParts.length || performance.now() < rainUntil) requestAnimationFrame(confLoop);
-    else { confRunning = false; cctx.clearRect(0, 0, W, H); }
+    else { confRunning = false; cctx.clearRect(0, 0, W, H); confCanvas.classList.add('is-idle'); }
   }
 
+  /* «Небо» из звёзд голосов. Холст занимает только верхнюю полосу экрана (там живут звёзды),
+     перерисовывается ~24 раза в секунду и только пока на небе есть звёзды.
+     Фоновые искры — лёгкие CSS-звёздочки (.twinkles), а не холст на весь экран. */
+  const SKY = { cv: null, ctx: null, running: false };
   function sparkles() {
-    const cv = $('#sparkles');
-    const ctx = cv.getContext('2d');
-    const parts = [];
-    for (let i = 0; i < 110; i++) {
-      parts.push({
-        x: Math.random(), y: Math.random(),
-        r: 0.5 + Math.random() * 1.9,
-        sp: 0.0006 + Math.random() * 0.0022,
-        ph: Math.random() * Math.PI * 2,
-        vy: 0.000004 + Math.random() * 0.000014,
-        gold: Math.random() < 0.78,
-      });
-    }
+    SKY.cv = $('#sparkles');
+    SKY.ctx = SKY.cv.getContext('2d');
+    sizeCanvas(SKY.cv, SKY.ctx);
+    window.addEventListener('resize', () => { sizeCanvas(SKY.cv, SKY.ctx); kickSky(); });
+    kickSky();
+  }
+  function kickSky() {
+    if (!SKY.ctx || SKY.running || !FS.sky.length) return;
+    SKY.running = true;
     let last = performance.now();
-    let acc = 0;
+    let acc = 1000;
     function frame(now) {
       const dt = Math.min(100, now - last);
       last = now;
       acc += dt;
-      if (acc >= 33 && !document.hidden) { // ~30 кадров/с, экономно для ноутбука
-        const W = cv.clientWidth, H = cv.clientHeight;
-        ctx.clearRect(0, 0, W, H);
-        drawSky(ctx, W, H, acc);
-        for (const p of parts) {
-          p.ph += p.sp * acc;
-          p.y -= p.vy * acc;
-          if (p.y < -0.02) { p.y = 1.02; p.x = Math.random(); }
-          let a = (Math.sin(p.ph) + 1) / 2;
-          a = a * a * a;
-          if (a < 0.02) continue;
-          const x = p.x * W, y = p.y * H;
-          ctx.fillStyle = p.gold ? `rgba(255,224,150,${a})` : `rgba(190,210,255,${a * 0.9})`;
-          if (p.r > 1.7) {
-            const r = p.r * (2.2 + a * 2.5);
-            ctx.beginPath();
-            ctx.moveTo(x, y - r); ctx.quadraticCurveTo(x, y, x + r, y);
-            ctx.quadraticCurveTo(x, y, x, y + r); ctx.quadraticCurveTo(x, y, x - r, y);
-            ctx.quadraticCurveTo(x, y, x, y - r);
-            ctx.fill();
-          } else {
-            ctx.beginPath();
-            ctx.arc(x, y, p.r, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
+      const W = SKY.cv.clientWidth, H = SKY.cv.clientHeight;
+      if (!FS.sky.length) { SKY.ctx.clearRect(0, 0, W, H); SKY.running = false; return; }
+      if (acc >= 41) {
+        SKY.ctx.clearRect(0, 0, W, H);
+        // координаты звёзд — доли высоты всего экрана, холст — только его верх
+        drawSky(SKY.ctx, W, FS.cv.clientHeight || window.innerHeight, acc);
         acc = 0;
       }
       requestAnimationFrame(frame);
     }
-    sizeCanvas(cv, ctx);
-    window.addEventListener('resize', () => sizeCanvas(cv, ctx));
     requestAnimationFrame(frame);
   }
 
@@ -1199,6 +1177,7 @@
     const want = Math.max(0, Math.min(SKY_MAX, total - flying));
     while (FS.sky.length > want) FS.sky.pop();
     while (FS.sky.length < want) FS.sky.push(skyStar());
+    kickSky();
   }
   function avoidRect() {
     if (S.mode === 'results') return R.box.hidden ? null : R.card.getBoundingClientRect();
@@ -1270,7 +1249,7 @@
     kickStars();
   }
   function kickStars() {
-    if (!FS.running) { FS.running = true; requestAnimationFrame(starLoop); }
+    if (!FS.running) { FS.running = true; FS.cv.classList.remove('is-idle'); requestAnimationFrame(starLoop); }
   }
   function starPath(ctx, r) {
     ctx.beginPath();
@@ -1335,6 +1314,7 @@
           FS.sky.push(s.sky);
           if (FS.sky.length > SKY_MAX) FS.sky.splice((Math.random() * FS.sky.length) | 0, 1);
           s.sky.flash = 1;
+          kickSky();
         }
         continue;
       }
@@ -1360,7 +1340,7 @@
     }
     FS.list = keep;
     if (FS.list.length) requestAnimationFrame(starLoop);
-    else { FS.running = false; ctx.clearRect(0, 0, W, H); }
+    else { FS.running = false; ctx.clearRect(0, 0, W, H); FS.cv.classList.add('is-idle'); }
   }
   // небо из звёзд рисуется на фоновом холсте вместе с блёстками
   function drawSky(ctx, W, H, dt) {

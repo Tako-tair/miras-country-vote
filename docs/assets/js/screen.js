@@ -1788,7 +1788,7 @@
     toast._t = setTimeout(() => { t.hidden = true; }, 2600);
   }
 
-  $('#hint').textContent = 'F — полный экран · L — язык · S — звук · D — демо-голос · R — репетиция итогов · → / ← — следующее / предыдущее место';
+  $('#hint').textContent = 'F — полный экран · A — панель организатора · L — язык · S — звук · D — демо-голос · R — репетиция итогов · → / ← — следующее / предыдущее место';
 
   document.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || !S.started) return;
@@ -1812,6 +1812,9 @@
         if (S.preview) stopPreview();
         else if (S.settings.stage === 'results') toast('Сейчас идёт настоящая церемония — репетиция недоступна');
         else startPreview();
+        break;
+      case 'KeyA': // панель организатора — в новой вкладке, чтобы экран в зале не прерывался
+        window.open('admin.html', '_blank', 'noopener');
         break;
       case 'KeyL': {
         const modes = ['auto', 'ru', 'kk', 'en'];
@@ -1841,9 +1844,14 @@
   let idle;
   function wake() {
     $('#hint').classList.remove('off');
+    $('#admLink').classList.remove('off');
     document.body.classList.remove('hide-cursor');
     clearTimeout(idle);
-    idle = setTimeout(() => { $('#hint').classList.add('off'); document.body.classList.add('hide-cursor'); }, 6000);
+    idle = setTimeout(() => {
+      $('#hint').classList.add('off');
+      $('#admLink').classList.add('off');
+      document.body.classList.add('hide-cursor');
+    }, 6000);
   }
   document.addEventListener('mousemove', wake);
   wake();

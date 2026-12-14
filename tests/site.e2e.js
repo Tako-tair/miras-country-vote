@@ -416,7 +416,19 @@ test('церемония: места с последнего, нераскрыт
   await screen.waitForFunction(() => document.body.classList.contains('mode-vote'), null, { timeout: 20000 });
 });
 
-test('полноэкранный режим по клавише F', async () => {
+test('полноэкранный режим по клавише F; вход в панель с экрана — кнопка и клавиша A', async () => {
+  await screen.bringToFront();
+  // кнопка «Панель организатора» появляется при движении мыши и ведёт в панель (новая вкладка)
+  await screen.mouse.move(300, 300);
+  await screen.mouse.move(320, 310);
+  await screen.waitForFunction(() => !document.querySelector('#admLink').classList.contains('off'));
+  assert.equal(await screen.getAttribute('#admLink', 'href'), 'admin.html');
+  assert.equal(await screen.getAttribute('#admLink', 'target'), '_blank');
+  assert.ok(await screen.isVisible('#admLink'));
+  const [byKey] = await Promise.all([screen.context().waitForEvent('page'), screen.keyboard.press('a')]);
+  await byKey.waitForLoadState();
+  assert.match(byKey.url(), /\/(admin|login)\.html/);
+  await byKey.close();
   await screen.bringToFront();
   await screen.keyboard.press('f');
   const fs1 = await screen.waitForFunction(() => !!document.fullscreenElement, null, { timeout: 5000 }).then(() => true, () => false);

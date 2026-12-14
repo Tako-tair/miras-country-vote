@@ -877,6 +877,32 @@ body.screen.hide-cursor { cursor: none; }
   white-space: nowrap;
 }
 .hint.off { opacity: 0; }
+/* вход в панель организатора: виден, пока двигают мышь, и прячется вместе с курсором */
+.admlink {
+  position: fixed;
+  top: 14px;
+  left: 14px;
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: .5em;
+  padding: .55em 1em .55em .8em;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: .02em;
+  color: #E6EAFF;
+  text-decoration: none;
+  background: rgba(8, 14, 48, .86);
+  border: 1px solid rgba(255, 222, 140, .38);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .35);
+  transition: opacity .6s ease, color .2s ease, border-color .2s ease;
+}
+.admlink span { color: #FFDE8C; font-size: 15px; }
+.admlink:hover, .admlink:focus-visible { color: #FFDE8C; border-color: #FFDE8C; outline: none; }
+.admlink.off { opacity: 0; pointer-events: none; }
+body.hide-cursor .admlink { cursor: none; }
 .toast {
   position: fixed;
   left: 50%; top: calc(var(--u) * 3);

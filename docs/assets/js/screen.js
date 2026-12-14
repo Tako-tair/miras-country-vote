@@ -293,7 +293,8 @@
     const t = S.mode === 'results' && S.res && S.res.active ? S.res.total : S.shown.total;
     if (S.mode === 'results' && S.res && S.res.active) $('#total').textContent = String(t);
     $('#totalTxt').textContent = tr().votes(t);
-    $('#split').textContent = tr().split(S.shown.students, S.shown.teachers);
+    // в репетиции итогов числа случайные — разбивку «ученики · учителя» не показываем
+    $('#split').textContent = S.mode === 'results' && S.preview ? '' : tr().split(S.shown.students, S.shown.teachers);
     $('#liveTag').textContent = S.mode === 'results' ? tr().final : tr().live;
   }
 
@@ -1432,7 +1433,7 @@
     };
     const v = {
       id: 'demo-' + Math.random().toString(36).slice(2),
-      name: rnd(DEMO_NAMES),
+      name: rnd(DEMO_NAMES).split(' ')[0],
       role: teacher ? 'teacher' : 'student',
       group: teacher ? '' : `${rnd(c.grades)}${c.letters.length ? rnd(c.letters) : ''}`,
       no: totals.total,
@@ -1462,7 +1463,7 @@
       final: p.reveal === n, winners: p.reveal === n ? p.steps[n - 1] : null,
     };
   }
-  function startPreview() {
+  function startPreview(quiet) {
     const table = S.teams.map((t) => ({ id: t.id, count: 3 + ((Math.random() * 40) | 0) }));
     table.sort((a, b) => b.count - a.count);
     let rank = 0, prev = null;
@@ -1471,13 +1472,13 @@
     steps.push(table.filter((e) => e.rank === 1).map((e) => e.id));
     S.preview = { table, steps, total: table.reduce((s, e) => s + e.count, 0), reveal: 0 };
     pushResults(previewView());
-    toast('Репетиция итогов (числа случайные): → следующее место, ← назад, Esc — выход');
+    if (!quiet) toast('Репетиция итогов (числа случайные): → следующее место, ← назад, Esc — выход');
   }
-  function stopPreview() {
+  function stopPreview(quiet) {
     S.preview = null;
     S.resQueue = [];
     pushResults(S.serverRes);
-    toast('Репетиция завершена');
+    if (!quiet) toast('Репетиция завершена');
   }
 
   /* ═════════════ управление церемонией с экрана (пульт/клавиатура) ═════════════ */
@@ -1494,11 +1495,15 @@
       return;
     }
     if (S.settings.stage !== 'results') return;
+    // экран открыт без пароля: листать места с клавиатуры может только вошедший организатор
+    const adm = MCV.admin.token();
+    if (!adm) { toast('Места открываются из панели организатора (или откройте экран кнопкой из панели)'); return; }
     try {
-      const r = await MCV.admin.call('results', { action });
+      const r = await MCV.call('results', { action, adm });
       if (r.ok && r.results) { S.serverRes = r.results; pushResults(r.results); }
+      else if (r.error === 'auth') { MCV.admin.clear(); toast('Вход организатора истёк — листайте места из панели'); }
       else if (!r.ok) toast(MCV.NET_TEXT[r.error] || 'Не получилось: ' + r.error);
-    } catch (e) { if (e.code !== 'auth') toast('Нет связи с сервером'); }
+    } catch (e) { toast('Нет связи с сервером'); }
   }
 
   /* ═════════════ таймер закрытия голосования ═════════════ */
@@ -1768,9 +1773,13 @@
 
   async function tick() {
     clearTimeout(pollTimer);
+    if (S.demoMode) return; // демонстрация: сервера ещё нет, опрашивать некого
     let d = null;
     try {
-      d = await MCV.admin.call('screen', {}, { retry: 1, timeout: 20000 });
+      const adm = MCV.admin.token();
+      d = await MCV.call('screen', adm ? { adm } : {}, { retry: 1, timeout: 20000 });
+      // организатор включил «экран только после входа»
+      if (!d.ok && d.error === 'auth') { MCV.admin.clear(); MCV.admin.toLogin(); return; }
       if (!d.ok) throw Object.assign(new Error(d.error), { code: d.error });
       fails = 0;
       setConn(true);
@@ -1786,7 +1795,7 @@
     // вкладка скрыта — опрашиваем реже (бережём квоты Apps Script)
     pollTimer = setTimeout(tick, document.hidden ? 15000 : POLL_MS);
   }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && last) tick(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && last && !S.demoMode) tick(); });
   function connect() { tick(); }
 
   /* ═════════════ клавиатура и мелочи ═════════════ */
@@ -1872,9 +1881,67 @@
     document.fonts.ready.then(() => { if (S.started) applyTexts(); }).catch(() => {});
   }
 
+  /* ═════════════ демонстрация: адрес Apps Script ещё не указан ═════════════
+     Экран показывает страны по умолчанию, примерные голоса и репетицию церемонии по кругу.
+     Ничего не отправляется и не сохраняется. */
+  const DEMO_TEAMS = [
+    ['kz', 'Казахстан', 'Қазақстан', 'Kazakhstan', '#22D3EE'], ['se', 'Швеция', 'Швеция', 'Sweden', '#FFD43B'],
+    ['it', 'Италия', 'Италия', 'Italy', '#2EE59D'], ['fr', 'Франция', 'Франция', 'France', '#7B72FF'],
+    ['es', 'Испания', 'Испания', 'Spain', '#FF8A3D'], ['gb', 'Великобритания', 'Ұлыбритания', 'United Kingdom', '#FF4D6A'],
+    ['no', 'Норвегия', 'Норвегия', 'Norway', '#C06BFF'], ['gr', 'Греция', 'Грекия', 'Greece', '#4F9DFF'],
+    ['ua', 'Украина', 'Украина', 'Ukraine', '#A8E63A'], ['de', 'Германия', 'Германия', 'Germany', '#FF5CC8'],
+  ];
+  function demoQr(now) {
+    const period = 60000;
+    return { key: 'demo000000', round: 1, nextAt: (Math.floor(now / period) + 1) * period, period };
+  }
+  function demoMode() {
+    S.demoMode = true;
+    document.body.classList.add('is-demo');
+    $('#demoBadge').hidden = false;
+    const now = Date.now();
+    apply({
+      ok: true, epoch: 'demo', ver: 'demo', now,
+      config: { grades: [9, 10, 11, 12], letters: ['А', 'Б', 'В', 'Г'], requireFullName: true, uniqueTeam: true, screenNames: 'first_class' },
+      teams: DEMO_TEAMS.map(([id, ru, kk, en, color]) => ({ id, flag: id, name: { ru, kk, en }, color })),
+      settings: { open: true, stage: 'vote', lang: 'auto', auto: false, round: 1, deadline: null, now },
+      totals: { total: 0, students: 0, teachers: 0, people: 0, round: 0 },
+      voters: [], results: { active: false }, qr: demoQr(now),
+    });
+    // QR-код «меняется» по таймеру, как настоящий
+    setInterval(() => emit('qr', qrFrom(demoQr(Date.now()))), 60000);
+    // примерные голоса
+    const votes = () => {
+      if (S.mode === 'vote' && !S.preview && !document.hidden && S.queue.length < 3) demo();
+      setTimeout(votes, 1800 + Math.random() * 3200);
+    };
+    setTimeout(votes, 3500);
+    // раз в пару минут — церемония итогов на случайных числах
+    const cycle = async () => {
+      await wait(50000);
+      if (!S.preview && S.mode === 'vote') {
+        startPreview(true);
+        await wait(4500);
+        while (S.preview && S.preview.reveal < S.preview.steps.length) {
+          while (S.resBusy) await wait(300);
+          await wait(2400);
+          if (!S.preview) break;
+          S.preview.reveal++;
+          pushResults(previewView());
+          await wait(400);
+        }
+        while (S.resBusy) await wait(300);
+        await wait(16000);
+        if (S.preview) stopPreview(true);
+      }
+      cycle();
+    };
+    cycle();
+  }
+
   sizeCanvas(confCanvas, cctx);
   sizeCanvas(FS.cv, FS.ctx);
   sparkles();
-  if (!MCV.admin.token()) { MCV.admin.toLogin(); return; }
-  connect();
+  if (!CFG.apiUrl) demoMode();
+  else connect();
 })();

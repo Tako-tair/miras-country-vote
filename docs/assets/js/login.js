@@ -12,7 +12,8 @@
   const TEXT = {
     wrong: 'Неверный пароль',
     rate_login: 'Слишком много попыток. Подождите 10 минут.',
-    no_password: 'Пароль ещё не задан: добавьте свойство ADMIN_PASSWORD в Apps Script (не короче 8 символов)',
+    no_password: 'Пароль ещё не задан: в Google Таблице откройте меню «🗳 Голосование» → «Настроить и задать пароль»',
+    no_api: 'Сайт ещё не подключён к Google Таблице (адрес Apps Script не указан в config.js)',
   };
   if (MCV.admin.token()) { location.replace(target); return; }
   pw.focus();

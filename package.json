@@ -1,6 +1,6 @@
 {
   "name": "miras-country-vote",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "private": true,
   "description": "Голосование за страны по QR-коду: большой экран в стиле песенного конкурса, интрига до церемонии объявления результатов. Бесплатный вариант: сайт на GitHub Pages + Google Apps Script + закрытая Google Таблица (docs/, apps-script/); прежний вариант на Node.js + SQLite (server.js) сохранён.",
   "main": "server.js",

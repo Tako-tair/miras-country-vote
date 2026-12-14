@@ -335,7 +335,12 @@
       </div>
 
       <div class="card">
-        <h2>Имена на большом экране</h2>
+        <h2>Большой экран</h2>
+        <div class="ctl">
+          <div class="ctl__name">Экран только после входа<small>Выключено — экран с QR-кодом открывается по ссылке без пароля. Включите, если кто-то голосует не из зала, открыв экран у себя.</small></div>
+          <button class="switch" id="screenLogin" type="button" role="switch" aria-checked="false"><i></i></button>
+        </div>
+        <div class="fld__lbl fld__lbl--gap">Имена в ленте</div>
         <p class="note note--small">Как подписывать проголосовавших в ленте на экране. За кого голосуют, экран не показывает никогда. Полные имена учеников без отдельного решения не показываются.</p>
         <div class="seg" id="screenNames">
           <button type="button" data-v="first_class">Имя + класс</button>

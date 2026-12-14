@@ -145,11 +145,24 @@ test('вход администратора: неверный пароль от�
   assert.ok(log.includes('login-failed') && log.includes('login'));
 });
 
-test('большой экран открывается из панели, без входа — только страница входа', async () => {
-  const anon = await browser.newContext();
+test('большой экран открывается без пароля; по настройке «только после входа» — страница входа', async () => {
+  const anon = await browser.newContext({ viewport: { width: 1600, height: 900 } });
   const p = await anon.newPage();
   await p.goto(srv.siteUrl + 'screen.html');
-  await p.waitForURL(/login\.html\?next=screen/);
+  await p.waitForFunction(() => !document.body.classList.contains('is-loading'), null, { timeout: 20000 });
+  assert.ok(!/login\.html/.test(p.url()), 'без пароля экран не уходит на вход');
+  assert.equal(await p.locator('.col .team').count(), 10);
+  assert.match(await p.locator('#qrUrl').textContent(), /join\.html#k=[a-z0-9]{10}$/);
+  // организатор включает «экран только после входа»
+  await adminTab('settings');
+  await admin.click('#screenLogin');
+  await admin.waitForFunction(() => document.querySelector('#screenLogin').classList.contains('on'), null, { timeout: 15000 });
+  const p2 = await anon.newPage();
+  await p2.goto(srv.siteUrl + 'screen.html');
+  await p2.waitForURL(/login\.html\?next=screen/, { timeout: 20000 });
+  await admin.click('#screenLogin');
+  await admin.waitForFunction(() => !document.querySelector('#screenLogin').classList.contains('on'), null, { timeout: 15000 });
+  await adminTab('control');
   await anon.close();
 
   [screen] = await Promise.all([actx.waitForEvent('page'), admin.click('#openScreen')]);

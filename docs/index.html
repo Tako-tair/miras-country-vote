@@ -2,10 +2,11 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="no-referrer">
   <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#050B2D">
   <title>Голосование · Miras</title>
   <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="assets/css/fonts.css">
@@ -16,21 +17,50 @@
   <div class="stage" aria-hidden="true">
     <div class="stage__glow stage__glow--a"></div>
     <div class="stage__glow stage__glow--b"></div>
+    <div class="stage__glow stage__glow--c"></div>
+    <div class="stage__glow stage__glow--d"></div>
     <div class="stage__led"></div>
-    <div class="stage__beams"><i></i><i></i><i></i></div>
+    <div class="stage__beams"><i></i><i></i><i></i><i></i><i></i></div>
+    <div class="stage__floor"></div>
   </div>
-  <main class="login">
-    <div class="login__card">
-      <svg class="login__star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5l2.9 6.8 7.4.7-5.6 4.9 1.7 7.2L12 17.3 5.6 21.1l1.7-7.2L1.7 9l7.4-.7z"/></svg>
-      <h1 class="gold-text">Голосование</h1>
-      <p>Участники голосуют по QR-коду с большого экрана — отдельная ссылка им не нужна.</p>
-      <nav class="home__links">
-        <a class="btn-gold" href="screen.html">Большой экран</a>
-        <a class="btn-ghost" href="admin.html">Панель организатора</a>
-        <a class="btn-ghost" href="test.html">Проверка связи с Google</a>
-      </nav>
-      <p class="home__note">Экран и панель открываются после входа организатора.</p>
+
+  <main class="hero">
+    <div class="hero__kicker" id="label">MIRAS INTERNATIONAL SCHOOL · ALMATY</div>
+    <h1 class="hero__title"><span class="gold-text" id="title">Выбери свою страну</span></h1>
+    <p class="hero__sub" id="subtitle">Сканируй QR-код и голосуй — итоги объявим в финале</p>
+
+    <div class="hero__flags" aria-hidden="true">
+      <div class="hero__track" id="flagsA"></div>
+      <div class="hero__track hero__track--rev" id="flagsB"></div>
     </div>
+
+    <nav class="hero__cards">
+      <a class="hcard hcard--main" href="screen.html">
+        <span class="hcard__icon hcard__icon--qr" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M3 3h7v7H3zM5 5v3h3V5zM14 3h7v7h-7zm2 2v3h3V5zM3 14h7v7H3zm2 2v3h3v-3zM14 14h3v3h-3zM18 14h3v3h-3zM14 18h3v3h-3zM18 18h3v3h-3z"/></svg>
+          <i></i>
+        </span>
+        <span class="hcard__txt"><b>Большой экран</b><small>QR-код для зала · открывается без пароля</small></span>
+        <span class="hcard__go" aria-hidden="true">→</span>
+      </a>
+      <a class="hcard" href="admin.html">
+        <span class="hcard__icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 1 1 6 0v3zm3 4a2 2 0 0 1 1 3.7V19h-2v-1.3A2 2 0 0 1 12 14z"/></svg>
+        </span>
+        <span class="hcard__txt"><b>Панель организатора</b><small>Приём голосов, раунды, церемония, Excel · по паролю</small></span>
+        <span class="hcard__go" aria-hidden="true">→</span>
+      </a>
+    </nav>
+
+    <div class="hero__demo" id="demo" hidden>
+      <span></span>
+      <p><b>Режим демонстрации.</b> Сайт ещё не подключён к Google Таблице: большой экран показывает примерные голоса, а телефоны пока не голосуют.</p>
+    </div>
+
+    <a class="hero__small" href="test.html">Проверка связи с Google</a>
   </main>
+
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/home.js"></script>
 </body>
 </html>

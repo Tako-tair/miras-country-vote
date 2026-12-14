@@ -424,3 +424,4 @@ tr.dupe td:first-child { box-shadow: inset 3px 0 0 #FF6B86; }
   .stat--stage b { font-size: 17px; line-height: 1.5; }
 }
 .eye { display: inline-flex; align-items: center; }
+.fld__lbl--gap { margin-top: 16px; }

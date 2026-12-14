@@ -58,8 +58,10 @@ const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'apps-script', 'apps
 if (!manifest.webapp || manifest.webapp.executeAs !== 'USER_DEPLOYING' || manifest.webapp.access !== 'ANYONE_ANONYMOUS') {
   fail(path.join(ROOT, 'apps-script', 'appsscript.json'), 'веб-приложение должно выполняться от имени владельца и быть доступно «Все»');
 }
-if ((manifest.oauthScopes || []).some((s) => !/spreadsheets$/.test(s))) {
-  fail(path.join(ROOT, 'apps-script', 'appsscript.json'), 'лишние разрешения: нужен только доступ к таблицам');
+// разрешено только: таблицы и окна меню таблицы (пароль организатора задаётся из меню)
+const SCOPES_OK = ['https://www.googleapis.com/auth/spreadsheets', 'https://www.googleapis.com/auth/script.container.ui'];
+if ((manifest.oauthScopes || []).some((s) => !SCOPES_OK.includes(s))) {
+  fail(path.join(ROOT, 'apps-script', 'appsscript.json'), 'лишние разрешения: нужен только доступ к таблицам и окнам меню');
 }
 
 // 3. публичный сайт: ничего секретного
@@ -78,6 +80,7 @@ for (const f of walk(path.join(ROOT, 'docs'), ['.js', '.html', '.json', '.css'])
   for (const [re, what] of PUBLIC_RULES) if (re.test(src)) fail(f, 'в публичном файле: ' + what);
   if (f.endsWith('.html') && !/Content-Security-Policy/.test(src)) fail(f, 'нет Content-Security-Policy');
   if (f.endsWith('.html') && /<script>(?!\s*<\/script>)|\son[a-z]+="/i.test(src)) fail(f, 'встроенный скрипт или обработчик (CSP их блокирует)');
+  if (f.endsWith('.html') && /\sstyle="/i.test(src)) fail(f, 'встроенный стиль style="…" (CSP style-src \'self\' его блокирует) — используйте класс');
 }
 const cfg = fs.readFileSync(path.join(ROOT, 'docs', 'assets', 'js', 'config.js'), 'utf8');
 const m = /apiUrl:\s*'([^']*)'/.exec(cfg);

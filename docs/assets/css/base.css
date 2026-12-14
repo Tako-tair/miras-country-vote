@@ -8,8 +8,8 @@
   --navy-700: #16306F;
   --line: rgba(160, 185, 255, 0.16);
   --ink: #EEF2FF;
-  --ink-2: #C4CEF2;
-  --muted: #8E9BCB;
+  --ink-2: #CDD6F8;
+  --muted: #9BA8D8;
   --gold-50: #FFF8E1;
   --gold-100: #FFEFC2;
   --gold-200: #FBE19A;
@@ -21,6 +21,7 @@
   --violet: #7C5CFF;
   --magenta: #FF4FB8;
   --sky: #4FA3FF;
+  --teal: #22D3EE;
   --gold-grad: linear-gradient(180deg, #FFF3C9 0%, #F7D67F 38%, #E2AF43 68%, #B8862B 100%);
   --gold-text: linear-gradient(100deg, #F2C866 0%, #FFE9AE 30%, #FFFFFF 46%, #FFE9AE 58%, #E6B44E 100%);
   --font-display: 'Unbounded', 'Montserrat', 'Segoe UI', system-ui, sans-serif;
@@ -51,9 +52,9 @@ input { font: inherit; }
   pointer-events: none;
   z-index: 0;
   background:
-    radial-gradient(120% 80% at 50% 110%, rgba(233, 185, 73, 0.16) 0%, rgba(233, 185, 73, 0) 45%),
-    radial-gradient(90% 70% at 50% -10%, #12286B 0%, rgba(18, 40, 107, 0) 60%),
-    linear-gradient(180deg, #050C2C 0%, #040A24 55%, #030719 100%);
+    radial-gradient(120% 80% at 50% 112%, rgba(240, 190, 80, 0.22) 0%, rgba(240, 190, 80, 0) 46%),
+    radial-gradient(90% 70% at 50% -12%, #1B3796 0%, rgba(27, 55, 150, 0) 62%),
+    linear-gradient(180deg, #071243 0%, #050B2D 55%, #03061B 100%);
 }
 .stage__glow {
   position: absolute;
@@ -65,18 +66,47 @@ input { font: inherit; }
 }
 .stage__glow--a {
   left: -25vmax; top: -20vmax;
-  background: radial-gradient(circle, rgba(124, 92, 255, 0.45) 0%, rgba(124, 92, 255, 0) 62%);
+  background: radial-gradient(circle, rgba(132, 98, 255, 0.55) 0%, rgba(132, 98, 255, 0) 62%);
   animation: drift-a 26s ease-in-out infinite alternate;
 }
 .stage__glow--b {
   right: -28vmax; top: 5vmax;
-  background: radial-gradient(circle, rgba(79, 163, 255, 0.35) 0%, rgba(79, 163, 255, 0) 62%);
+  background: radial-gradient(circle, rgba(79, 163, 255, 0.42) 0%, rgba(79, 163, 255, 0) 62%);
   animation: drift-b 31s ease-in-out infinite alternate;
 }
 .stage__glow--c {
   left: 20vmax; bottom: -45vmax;
-  background: radial-gradient(circle, rgba(255, 79, 184, 0.22) 0%, rgba(255, 79, 184, 0) 60%);
+  background: radial-gradient(circle, rgba(255, 79, 184, 0.26) 0%, rgba(255, 79, 184, 0) 60%);
   animation: drift-c 37s ease-in-out infinite alternate;
+}
+.stage__glow--d {
+  right: -30vmax; bottom: -40vmax;
+  background: radial-gradient(circle, rgba(34, 211, 238, 0.24) 0%, rgba(34, 211, 238, 0) 60%);
+  animation: drift-d 29s ease-in-out infinite alternate;
+}
+@keyframes drift-d { to { transform: translate(-14vmax, -12vmax) scale(1.12); } }
+
+/* Падающие звёзды: редкие золотые росчерки по небу сцены */
+.stage::before, .stage::after {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: 8%; left: 70%;
+  width: 24vmin; height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, rgba(255, 236, 190, 0), rgba(255, 236, 190, .85) 78%, #fff);
+  box-shadow: 0 0 12px rgba(255, 226, 160, .75);
+  transform-origin: 100% 50%;
+  opacity: 0;
+  animation: shoot 11s linear 2.5s infinite;
+  will-change: transform, opacity;
+}
+.stage::after { top: 26%; left: 34%; width: 17vmin; animation-duration: 15s; animation-delay: 9s; }
+@keyframes shoot {
+  0% { opacity: 0; transform: rotate(152deg) translateX(0); }
+  1.5% { opacity: 1; }
+  8% { opacity: 0; transform: rotate(152deg) translateX(55vmax); }
+  100% { opacity: 0; transform: rotate(152deg) translateX(55vmax); }
 }
 @keyframes drift-a { to { transform: translate(14vmax, 10vmax) scale(1.1); } }
 @keyframes drift-b { to { transform: translate(-12vmax, 14vmax) scale(0.9); } }
@@ -128,6 +158,30 @@ input { font: inherit; }
   background: radial-gradient(50% 60% at 50% 50%, rgba(245, 207, 114, 0.22), rgba(245, 207, 114, 0) 70%);
 }
 .stage__sparkles { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+/* ── Цветокоррекция поверх всей страницы ──
+   тёплый свет сверху, холодные бирюзовые и розовые тени по углам, мягкая виньетка.
+   Слой прозрачен для кликов и не меняется во времени — телефоны его не замечают. */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  background:
+    radial-gradient(70% 42% at 50% -8%, rgba(255, 214, 140, 0.10), rgba(255, 214, 140, 0) 70%),
+    radial-gradient(55% 55% at -6% 106%, rgba(34, 211, 238, 0.10), rgba(34, 211, 238, 0) 70%),
+    radial-gradient(50% 50% at 106% 106%, rgba(255, 79, 184, 0.09), rgba(255, 79, 184, 0) 70%),
+    radial-gradient(135% 105% at 50% 45%, rgba(1, 3, 18, 0) 58%, rgba(1, 3, 18, 0.40) 100%);
+}
+/* в рабочей панели — без виньетки, чтобы таблицы по краям не темнели */
+body.admin::after {
+  background:
+    radial-gradient(70% 42% at 50% -8%, rgba(255, 214, 140, 0.07), rgba(255, 214, 140, 0) 70%),
+    radial-gradient(55% 55% at -6% 106%, rgba(34, 211, 238, 0.06), rgba(34, 211, 238, 0) 70%);
+}
+/* флаги чуть сочнее */
+img[src*="flags/"] { filter: saturate(1.14) contrast(1.03); }
 
 /* Золотой текст */
 .gold-text {
@@ -192,4 +246,5 @@ input { font: inherit; }
 
 @media (prefers-reduced-motion: reduce) {
   .stage__glow, .stage__beams i, .gold-text, .btn-gold::after { animation: none !important; }
+  .stage::before, .stage::after { display: none; }
 }

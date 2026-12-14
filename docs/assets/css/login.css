@@ -29,9 +29,203 @@ html, body { height: 100%; }
 .shake { animation: shake .45s; }
 @keyframes shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
 
-/* стартовая страница сайта (index.html) */
-.home .login__card { width: min(460px, 100%); }
-.home__links { display: grid; gap: 12px; margin-top: 6px; }
-.home__links a { display: block; text-decoration: none; text-align: center; }
-.home__links .btn-gold { margin-top: 0; }
-.home__note { margin: 22px 0 0 !important; font-size: 13px !important; line-height: 1.5; }
+/* ═════════ Стартовая страница (index.html) ═════════ */
+body.home { min-height: 100%; overflow-x: hidden; }
+.hero {
+  position: relative;
+  z-index: 1;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: max(28px, env(safe-area-inset-top)) 20px max(28px, env(safe-area-inset-bottom));
+  text-align: center;
+}
+/* появление блоков по очереди */
+.hero > * { animation: herorise 1s var(--ease-out) both; }
+.hero > :nth-child(1) { animation-delay: .05s; }
+.hero > :nth-child(2) { animation-delay: .15s; }
+.hero > :nth-child(3) { animation-delay: .28s; }
+.hero > :nth-child(4) { animation-delay: .4s; }
+.hero > :nth-child(5) { animation-delay: .55s; }
+.hero > :nth-child(6) { animation-delay: .7s; }
+.hero > :nth-child(7) { animation-delay: .8s; }
+@keyframes herorise {
+  from { opacity: 0; transform: translateY(26px) scale(.98); filter: blur(6px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+
+.hero__kicker {
+  display: inline-flex; align-items: center; gap: 12px;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: clamp(10px, 1.6vw, 13px);
+  letter-spacing: .32em;
+  color: var(--gold-200);
+}
+.hero__kicker::before, .hero__kicker::after { content: ''; width: 42px; height: 1px; background: linear-gradient(90deg, transparent, var(--gold-400)); }
+.hero__kicker::after { transform: scaleX(-1); }
+
+.hero__title {
+  position: relative;
+  margin: 0;
+  max-width: 15ch;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: clamp(34px, 8.4vw, 92px);
+  line-height: 1.02;
+  letter-spacing: -.01em;
+  text-transform: uppercase;
+  filter: drop-shadow(0 6px 30px rgba(233, 185, 73, .38));
+  transition: opacity .45s ease, transform .45s var(--ease-out), filter .45s ease;
+}
+/* мягкий прожектор за заголовком */
+.hero__title::before {
+  content: '';
+  position: absolute;
+  left: 50%; top: 50%;
+  width: 120%; height: 180%;
+  transform: translate(-50%, -50%);
+  z-index: -1;
+  background: radial-gradient(closest-side, rgba(255, 222, 150, .18), rgba(124, 92, 255, .10) 55%, transparent);
+  animation: spot 6s ease-in-out infinite alternate;
+}
+@keyframes spot { from { opacity: .6; transform: translate(-50%, -50%) scale(.92); } to { opacity: 1; transform: translate(-50%, -50%) scale(1.06); } }
+.hero__sub {
+  margin: 0;
+  max-width: 34em;
+  font-size: clamp(14px, 2.1vw, 19px);
+  color: var(--ink-2);
+  transition: opacity .45s ease, transform .45s var(--ease-out);
+}
+body.lang-out .hero__title, body.lang-out .hero__sub { opacity: 0; transform: translateY(-10px); filter: blur(4px); }
+
+/* лента флагов */
+.hero__flags {
+  width: min(980px, 100vw);
+  display: grid;
+  gap: 12px;
+  padding: 10px 0;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent);
+}
+.hero__track {
+  display: flex;
+  gap: 14px;
+  width: max-content;
+  animation: hflags 46s linear infinite;
+  will-change: transform;
+}
+.hero__track--rev { animation-direction: reverse; animation-duration: 54s; }
+@keyframes hflags { to { transform: translateX(-50%); } }
+.hflag {
+  width: clamp(46px, 7vw, 64px);
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 9px;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .2), 0 10px 22px -10px rgba(0, 0, 0, .8);
+  animation: hfloat 3.2s ease-in-out var(--d, 0s) infinite alternate;
+}
+@keyframes hfloat { from { transform: translateY(-3px) rotate(-1.5deg); } to { transform: translateY(3px) rotate(1.5deg); } }
+
+/* карточки-кнопки */
+.hero__cards { width: min(560px, 100%); display: grid; gap: 14px; margin-top: 6px; }
+.hcard {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 20px;
+  border-radius: 22px;
+  text-decoration: none;
+  text-align: left;
+  color: var(--ink);
+  background: linear-gradient(180deg, rgba(26, 50, 124, .72), rgba(9, 20, 60, .86));
+  box-shadow: inset 0 0 0 1px rgba(160, 185, 255, .18), 0 24px 50px -24px rgba(0, 0, 0, .9);
+  overflow: hidden;
+  transition: transform .35s var(--ease-out), box-shadow .35s ease;
+}
+.hcard:hover, .hcard:focus-visible { transform: translateY(-3px); box-shadow: inset 0 0 0 1px rgba(245, 207, 114, .5), 0 30px 60px -24px rgba(0, 0, 0, .9), 0 0 40px rgba(245, 207, 114, .14); outline: none; }
+.hcard:active { transform: scale(.985); }
+/* главная карточка: золотая рамка, по которой бежит свет */
+.hcard--main { box-shadow: 0 26px 60px -22px rgba(233, 185, 73, .45), 0 0 50px rgba(124, 92, 255, .18); }
+.hcard--main::before {
+  content: '';
+  position: absolute;
+  z-index: -2;
+  left: 50%; top: 50%;
+  width: 160%; aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  background: conic-gradient(from 0deg, rgba(245, 207, 114, .15), #FFE9AE, rgba(245, 207, 114, .15) 25%, rgba(124, 92, 255, .6) 50%, rgba(34, 211, 238, .5) 62%, rgba(245, 207, 114, .15) 75%, #FFE9AE);
+  animation: ring 6s linear infinite;
+}
+.hcard--main::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 1.5px;
+  border-radius: 20.5px;
+  background: linear-gradient(180deg, rgba(30, 56, 136, .96), rgba(10, 22, 64, .98));
+}
+@keyframes ring { to { transform: translate(-50%, -50%) rotate(360deg); } }
+
+.hcard__icon {
+  position: relative;
+  width: 52px; height: 52px;
+  display: grid; place-items: center;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, .06);
+  box-shadow: inset 0 0 0 1px rgba(245, 207, 114, .3);
+  overflow: hidden;
+}
+.hcard__icon svg { width: 28px; height: 28px; fill: var(--gold-200); }
+.hcard__icon--qr { background: var(--gold-grad); box-shadow: 0 8px 22px -8px rgba(233, 185, 73, .8); }
+.hcard__icon--qr svg { fill: #2A1C02; }
+/* луч сканера бегает по иконке QR */
+.hcard__icon--qr i {
+  position: absolute;
+  left: 6px; right: 6px; top: 8px;
+  height: 2px;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow: 0 0 10px 2px rgba(255, 255, 255, .9);
+  animation: scanline 2.4s ease-in-out infinite;
+}
+@keyframes scanline { 0%, 100% { transform: translateY(0); opacity: .9; } 50% { transform: translateY(34px); opacity: .55; } }
+.hcard__txt { display: grid; gap: 3px; min-width: 0; }
+.hcard__txt b { font-family: var(--font-display); font-weight: 700; font-size: clamp(15px, 2.4vw, 18px); letter-spacing: .01em; }
+.hcard__txt small { color: var(--muted); font-size: 13px; line-height: 1.35; }
+.hcard__go { font-size: 22px; color: var(--gold-300); transition: transform .3s var(--ease-out); }
+.hcard:hover .hcard__go { transform: translateX(4px); }
+
+.hero__demo {
+  width: min(560px, 100%);
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 12px;
+  align-items: start;
+  padding: 14px 16px;
+  border-radius: 16px;
+  text-align: left;
+  background: rgba(245, 207, 114, .08);
+  box-shadow: inset 0 0 0 1px rgba(245, 207, 114, .3);
+}
+.hero__demo span { width: 9px; height: 9px; margin-top: 6px; border-radius: 50%; background: var(--gold-300); box-shadow: 0 0 12px var(--gold-300); animation: demodot 1.6s ease-in-out infinite; }
+@keyframes demodot { 50% { opacity: .35; transform: scale(.7); } }
+.hero__demo p { margin: 0; font-size: 13.5px; line-height: 1.5; color: var(--ink-2); }
+.hero__demo b { color: var(--gold-100); }
+.hero__small { color: var(--muted); font-size: 13px; text-decoration: none; border-bottom: 1px dashed rgba(155, 168, 216, .45); padding-bottom: 1px; }
+.hero__small:hover { color: var(--ink-2); }
+
+@media (prefers-reduced-motion: reduce) {
+  .hero > *, .hero__track, .hflag, .hcard--main::before, .hcard__icon--qr i, .hero__title::before { animation: none !important; }
+}
+@media (max-width: 560px) {
+  .hero__kicker { letter-spacing: .22em; }
+  .hero__kicker::before, .hero__kicker::after { display: none; }
+}

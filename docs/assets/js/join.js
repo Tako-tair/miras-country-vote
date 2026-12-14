@@ -75,6 +75,7 @@
       expiredT: 'Отсканируйте QR-код',
       expiredX: 'Ссылка устарела или открыта не через QR-код. Наведите камеру телефона на QR-код на большом экране.',
       closedT: 'Голосование завершено', closedX: 'Спасибо! Следите за результатами на большом экране.',
+      demoT: 'Голосование скоро начнётся', demoX: 'Сайт пока работает в режиме демонстрации. Когда организатор подключит его, отсканируйте QR-код с большого экрана ещё раз.',
       dl: 'Голосование закроется через',
       resultsT: 'Объявляем результаты!', resultsX: 'Голосование завершено — смотрите на большой экран.',
       cookiesT: 'Не получилось сохранить голос',
@@ -139,6 +140,7 @@
       expiredT: 'QR-кодты сканерлеңіз',
       expiredX: 'Сілтеме ескірген немесе QR-код арқылы ашылмаған. Телефон камерасын үлкен экрандағы QR-кодқа бағыттаңыз.',
       closedT: 'Дауыс беру аяқталды', closedX: 'Рақмет! Нәтижелерді үлкен экраннан қараңыз.',
+      demoT: 'Дауыс беру жақында басталады', demoX: 'Сайт әзірге демо режимінде жұмыс істейді. Ұйымдастырушы қосқан соң, үлкен экрандағы QR-кодты қайта сканерлеңіз.',
       dl: 'Дауыс беру жабылуына',
       resultsT: 'Нәтижелерді жариялаймыз!', resultsX: 'Дауыс беру аяқталды — үлкен экранға қараңыз.',
       cookiesT: 'Дауысты сақтау мүмкін болмады',
@@ -203,6 +205,7 @@
       expiredT: 'Scan the QR code',
       expiredX: "This link has expired or wasn't opened from the QR code. Point your phone camera at the QR code on the big screen.",
       closedT: 'Voting is closed', closedX: 'Thank you! Watch the results on the big screen.',
+      demoT: 'Voting starts soon', demoX: 'The site is in demo mode for now. Once the organizer connects it, scan the QR code on the big screen again.',
       dl: 'Voting closes in',
       resultsT: 'The results are in!', resultsX: 'Voting is closed — watch the big screen.',
       cookiesT: "Couldn't save your vote",
@@ -953,6 +956,7 @@
       results: ['star', t().resultsT, t().resultsX],
       cookies: ['warn', t().cookiesT, t().cookiesX],
       network: ['warn', t().e.network, '', true],
+      demo: ['star', t().demoT, t().demoX],
     }[kind];
     $('#msgIcon').innerHTML = ICONS[m[0]]; // статичная SVG-иконка из кода
     $('#msgTitle').textContent = m[1];
@@ -1085,6 +1089,8 @@
   /* ───────────── старт ───────────── */
   async function init() {
     applyTexts();
+    // адрес Apps Script ещё не указан (config.js) — сайт в режиме демонстрации
+    if (!(window.MCV_CONFIG || {}).apiUrl) return showMsg('demo');
     let r;
     let e = null;
     try {

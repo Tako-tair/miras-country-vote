@@ -1096,6 +1096,8 @@
     $('#uniqueTeam').classList.toggle('on', !!st.uniqueTeam);
     $('#uniqueTeam').setAttribute('aria-checked', String(!!st.uniqueTeam));
     if (document.activeElement !== $('#maxPerTeam')) $('#maxPerTeam').value = String(st.maxPerTeam || 0);
+    $('#screenLogin').classList.toggle('on', !!st.screenLogin);
+    $('#screenLogin').setAttribute('aria-checked', String(!!st.screenLogin));
     for (const b of $('#screenNames').children) b.classList.toggle('on', b.dataset.v === st.screenNames);
     $('#snHint').textContent = SN_HINT[st.screenNames] || '';
     if (!classDraft) classDraft = { grades: new Set(st.classes.grades), letters: st.classes.letters.join(' ') };
@@ -1153,6 +1155,10 @@
     if (!next && !(await ask({ title: 'Разрешить повторный голос за ту же страну?', text: 'Тогда в каждом новом раунде человек сможет снова выбрать ту же страну.', ok: 'Разрешить' }))) return;
     setSettings({ uniqueTeam: next }, next ? 'За одну страну — один раз' : 'Повторный голос за страну разрешён');
   });
+  $('#screenLogin').addEventListener('click', () => {
+    const next = !S.settings.screenLogin;
+    setSettings({ screenLogin: next }, next ? 'Экран — только после входа организатора' : 'Экран открывается без пароля');
+  });
   $('#maxSave').addEventListener('click', () => {
     const n = Number($('#maxPerTeam').value);
     if (!Number.isInteger(n) || n < 0) return toast('Введите целое число, 0 — без ограничения', true);
@@ -1173,7 +1179,9 @@
     if (!b || b.dataset.v === S.settings.screenNames) return;
     if (b.dataset.v === 'full' && !(await ask({
       title: 'Показывать полные имена?',
-      text: 'Имя и фамилия каждого проголосовавшего ученика появятся на большом экране — их увидит весь зал. Включайте, только если на это есть согласие.',
+      text: 'Имя и фамилия каждого проголосовавшего ученика появятся на большом экране — их увидит весь зал' +
+        (S.settings.screenLogin ? '.' : ', а также любой, кто откроет экран по ссылке (экран сейчас открывается без пароля).') +
+        ' Включайте, только если на это есть согласие.',
       ok: 'Показывать полностью',
     }))) return;
     setSettings({ screenNames: b.dataset.v }, 'Сохранено');

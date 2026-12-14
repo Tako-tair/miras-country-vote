@@ -314,6 +314,29 @@ function makeSpreadsheetApp(store, env) {
     openById(id) { store.read((d) => ssData(d, id)); return new Spreadsheet(id); },
     getActiveSpreadsheet() { return env.activeSpreadsheetId ? new Spreadsheet(env.activeSpreadsheetId) : null; },
     getActive() { return this.getActiveSpreadsheet(); },
+    // окна таблицы (меню, запрос, сообщение): доступны, только если тест включил env.ui.context —
+    // как в настоящем Apps Script, где getUi() работает лишь из меню открытой таблицы
+    getUi() {
+      const ui = env.ui;
+      if (!ui || !ui.context) throw new Error('Exception: Cannot call SpreadsheetApp.getUi() from this context.');
+      return {
+        ButtonSet: { OK: 'OK', OK_CANCEL: 'OK_CANCEL', YES_NO: 'YES_NO' },
+        Button: { OK: 'OK', CANCEL: 'CANCEL', CLOSE: 'CLOSE' },
+        prompt(title) {
+          ui.log.push(['prompt', String(title)]);
+          const a = ui.answers.length ? ui.answers.shift() : null;
+          return { getSelectedButton: () => (a == null ? 'CANCEL' : 'OK'), getResponseText: () => (a == null ? '' : String(a)) };
+        },
+        alert(title, text) { ui.log.push(['alert', String(title), String(text || '')]); return 'OK'; },
+        createMenu(name) {
+          const m = { name, items: [] };
+          m.addItem = (t, f) => { m.items.push([t, f]); return m; };
+          m.addSeparator = () => m;
+          m.addToUi = () => { ui.menus.push(m); };
+          return m;
+        },
+      };
+    },
     flush() { env.flushes++; },
     create(name) {
       const id = 'ss_' + crypto.randomBytes(8).toString('hex');

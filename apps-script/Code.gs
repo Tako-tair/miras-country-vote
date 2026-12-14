@@ -17,14 +17,20 @@
  *  в «Свойствах скрипта» (Script Properties). В таблицу, на сайт и в ответы
  *  они не попадают.
  *
+ *  Самый простой путь: вставить этот код через «Расширения → Apps Script» в самой
+ *  таблице, сохранить, обновить вкладку таблицы и выбрать в её меню
+ *  «🗳 Голосование → Настроить и задать пароль». Свойства скрипта заполнятся сами.
+ *
  *  Свойства скрипта:
- *    SPREADSHEET_ID   — ID Google Таблицы (из её адреса)              [задаёт организатор]
- *    ADMIN_PASSWORD   — ВРЕМЕННО: новый пароль администратора           [задаёт организатор]
+ *    SPREADSHEET_ID   — ID Google Таблицы. Если код вставлен из самой таблицы,
+ *                       setup() запишет его сама                       [автоматически]
+ *    ADMIN_PASSWORD   — ВРЕМЕННО: новый пароль администратора           [по желанию]
  *                       (функция setup() или первый вход превращают его
- *                        в хеш и удаляют открытый текст)
+ *                        в хеш и удаляют открытый текст; проще — меню таблицы)
  *    ADMIN_PASSWORD_HASH, SECRET_KEY, SESSION_EPOCH                   [создаются автоматически]
  *
- *  Функции, которые организатор запускает вручную (меню «Выполнить»):
+ *  Функции, которые организатор запускает вручную (меню «Выполнить» в редакторе
+ *  или меню «🗳 Голосование» в таблице):
  *    setup()               — создать/проверить листы, ключи и пароль (можно запускать повторно)
  *    checkSetup()          — только проверить, ничего не меняя
  *    logoutAllAdmins()     — завершить все входы администратора
@@ -34,7 +40,7 @@
 
 /* ═════════════════════════ 1. Константы ═════════════════════════ */
 
-var APP_VERSION = '4.0.0';
+var APP_VERSION = '4.1.0';
 var SCHEMA_VERSION = '1';
 
 var LIMITS = {
@@ -76,6 +82,7 @@ var SETTINGS = [
   ['grades', '9,10,11,12', 'Номера классов через запятую.'],
   ['letters', 'А,Б,В,Г', 'Буквы классов через запятую (пусто — классы без букв).'],
   ['require_full_name', 'TRUE', 'Требовать имя и фамилию (два слова).'],
+  ['screen_login', 'FALSE', 'TRUE — большой экран с QR-кодом открывается только после входа организатора; FALSE — без пароля.'],
   ['screen_names', 'first_class', 'Имена на большом экране: first_class (имя + класс), first (только имя), initial (имя и буква фамилии), full (полное имя), none (без имён).'],
   ['qr_rotate_seconds', '60', 'Как часто меняется QR-код, секунд (20–600).'],
   ['ticket_minutes', '30', 'Сколько минут действует вход по QR-коду на телефоне (5–240).'],
@@ -87,7 +94,7 @@ var SETTINGS = [
 ];
 var SKEY = {
   round: 'round', open: 'open', stage: 'stage', deadline: 'deadline', lang: 'lang', uniqueTeam: 'unique_team',
-  maxPerTeam: 'max_per_team', requireFullName: 'require_full_name', screenNames: 'screen_names', qrRotate: 'qr_rotate_seconds',
+  maxPerTeam: 'max_per_team', requireFullName: 'require_full_name', screenNames: 'screen_names', screenLogin: 'screen_login', qrRotate: 'qr_rotate_seconds',
   ticketMin: 'ticket_minutes', rounds: 'rounds', results: 'results', reveal: 'reveal', autoFrom: 'auto_from', epoch: 'data_epoch',
 };
 var SCREEN_NAMES = ['first_class', 'first', 'initial', 'full', 'none'];
@@ -167,9 +174,10 @@ var PUBLIC_ACTIONS = {
   me: function (p) { return apiMe_(p); },
   vote: function (p) { return apiVote_(p); },
   login: function (p) { return apiLogin_(p); },
+  // большой экран: без пароля, если организатор не включил «экран только после входа»
+  screen: function (p) { return apiScreen_(p); },
 };
 var ADMIN_ACTIONS = {
-  screen: function (p) { return apiScreen_(p); },
   admin_state: function (p) { return apiAdminState_(p); },
   settings: function (p) { return apiSettings_(p); },
   round: function (p) { return apiRound_(p); },
@@ -440,11 +448,15 @@ function applyAdminPassword_() {
   var pw = prop_('ADMIN_PASSWORD');
   if (!pw) return false;
   if (pw.length < 8) throw appErr_('weak_password', 'ADMIN_PASSWORD короче 8 символов — придумайте пароль длиннее');
+  storeAdminPassword_(pw);
+  return true;
+}
+// Сохраняет только хеш нового пароля и завершает все прежние входы
+function storeAdminPassword_(pw) {
   var p = props_();
   p.setProperty('ADMIN_PASSWORD_HASH', hashPassword_(pw));
   p.setProperty('SESSION_EPOCH', randomId_(8));
   p.deleteProperty('ADMIN_PASSWORD');
-  return true;
 }
 function isAdmin_(tok) {
   var o = verify_(tok, 'a');
@@ -592,6 +604,7 @@ function parseSettings_(m) {
   ) || { grades: [9, 10, 11, 12], letters: [] };
   S.requireFullName = bool_(m.require_full_name, true);
   S.screenNames = SCREEN_NAMES.indexOf(m.screen_names) >= 0 ? m.screen_names : 'first_class';
+  S.screenLogin = bool_(m.screen_login, false);
   S.qrRotate = intIn_(m.qr_rotate_seconds, 20, 600, 60);
   S.ticketMin = intIn_(m.ticket_minutes, 5, 240, 30);
   var rounds = parseJson_(m.rounds, []);
@@ -1211,10 +1224,13 @@ function apiRefresh_() {
 
 /* ═════════════════════════ 11. Большой экран ═════════════════════════ */
 
-function apiScreen_() {
+function apiScreen_(p) {
   var pub = getPub_();
   var S = pub.S;
   var now = Date.now();
+  // Экран показывает только то, что и так видно в зале: QR-код, страны, общий счётчик,
+  // имена (по настройке screen_names) и уже объявленные места. Голоса по странам сюда не попадают.
+  if (S.screenLogin && !isAdmin_(p && p.adm)) return { ok: false, error: 'auth' };
   return {
     ok: true, epoch: pub.epoch, ver: pub.ver,
     config: pubConfig_(S),
@@ -1259,6 +1275,7 @@ function apiAdminState_(p) {
     ok: true, ver: sig,
     settings: Object.assign(publicSettings_(S, now), {
       openFlag: S.open, uniqueTeam: S.uniqueTeam, maxPerTeam: S.maxPerTeam, classes: S.classes, screenNames: S.screenNames,
+      screenLogin: S.screenLogin,
     }),
     results: S.results ? { at: S.results.at, total: S.results.total, table: S.results.table, n: S.results.steps.length, reveal: rv.k } : null,
     teams: db.teams.map(function (t) {
@@ -1428,6 +1445,10 @@ function apiSettings_(b) {
       if (SCREEN_NAMES.indexOf(b.screenNames) < 0) return err_('bad_request');
       patch.screenNames = b.screenNames;
       parts.push('имена на экране: ' + b.screenNames);
+    }
+    if (typeof b.screenLogin === 'boolean') {
+      patch.screenLogin = b.screenLogin;
+      parts.push(b.screenLogin ? 'большой экран — только после входа' : 'большой экран — без пароля');
     }
     if (!Object.keys(patch).length) return err_('bad_request');
     saveSettings_(db, patch);
@@ -1783,6 +1804,80 @@ function unlockAdminLogin() {
   Logger.log('Блокировка входа снята. Если вход всё равно не работает с вашего ноутбука — подождите 10 минут.');
 }
 
+/* ─── Меню в Google Таблице: настройка без «Свойств скрипта» ───
+   Появляется, если код вставлен через «Расширения → Apps Script» этой таблицы
+   (после сохранения кода обновите вкладку таблицы). */
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('🗳 Голосование')
+    .addItem('Настроить и задать пароль', 'menuSetup')
+    .addItem('Сменить пароль организатора', 'menuPassword')
+    .addSeparator()
+    .addItem('Проверить настройку', 'menuCheck')
+    .addItem('Завершить все входы организатора', 'menuLogoutAll')
+    .addItem('Снять блокировку входа', 'menuUnlock')
+    .addToUi();
+}
+var DEPLOY_HINT_ = 'Последний шаг — опубликовать сервер:\n' +
+  '1) Расширения → Apps Script → кнопка «Начать развертывание» → «Новое развертывание».\n' +
+  '2) Шестерёнка → «Веб-приложение». Запуск от имени: «Я». Кто имеет доступ: «Все».\n' +
+  '3) «Начать развертывание» → скопируйте URL веб-приложения (заканчивается на /exec)\n' +
+  '   и вставьте его в docs/assets/js/config.js → apiUrl (или пришлите тому, кто ведёт сайт).';
+function menuSetup() {
+  var ui = SpreadsheetApp.getUi();
+  freshProps_();
+  if (!prop_('ADMIN_PASSWORD_HASH') && !prop_('ADMIN_PASSWORD')) {
+    if (!askPassword_(ui, 'Придумайте пароль для панели организатора')) return;
+  }
+  var out = setup();
+  var bad = out.filter(function (x) { return x.charAt(0) === '✗'; });
+  ui.alert(bad.length ? 'Настройка: есть замечания' : 'Готово: таблица настроена',
+    out.join('\n') + (bad.length ? '' : '\n\n' + DEPLOY_HINT_), ui.ButtonSet.OK);
+}
+function menuPassword() {
+  var ui = SpreadsheetApp.getUi();
+  freshProps_();
+  if (askPassword_(ui, 'Новый пароль организатора')) {
+    ui.alert('Пароль изменён', 'Все прежние входы завершены: экран (если он только после входа) и панель попросят войти заново.', ui.ButtonSet.OK);
+  }
+}
+function menuCheck() {
+  var ui = SpreadsheetApp.getUi();
+  ui.alert('Проверка настройки', checkSetup().join('\n'), ui.ButtonSet.OK);
+}
+function menuLogoutAll() {
+  var ui = SpreadsheetApp.getUi();
+  logoutAllAdmins();
+  ui.alert('Готово', 'Все входы организатора завершены.', ui.ButtonSet.OK);
+}
+function menuUnlock() {
+  var ui = SpreadsheetApp.getUi();
+  unlockAdminLogin();
+  ui.alert('Готово', 'Блокировка входа снята.', ui.ButtonSet.OK);
+}
+// Спрашивает пароль дважды. В таблицу и журнал пароль не попадает — только хеш в свойствах скрипта.
+function askPassword_(ui, title) {
+  var hint = 'Не короче 8 символов. Он хранится только в виде хеша в свойствах скрипта.\n' +
+    'Окно показывает символы при вводе — убедитесь, что экран никто не видит.';
+  var r = ui.prompt(title, hint, ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return false;
+  var pw = String(r.getResponseText() || '');
+  if (pw.length < 8) { ui.alert('Пароль короче 8 символов', 'Запустите пункт меню ещё раз и придумайте пароль длиннее.', ui.ButtonSet.OK); return false; }
+  if (pw.length > 200) { ui.alert('Слишком длинный пароль', 'Не больше 200 символов.', ui.ButtonSet.OK); return false; }
+  var r2 = ui.prompt('Повторите пароль', 'Введите тот же пароль ещё раз.', ui.ButtonSet.OK_CANCEL);
+  if (r2.getSelectedButton() !== ui.Button.OK) return false;
+  if (String(r2.getResponseText() || '') !== pw) { ui.alert('Пароли не совпали', 'Запустите пункт меню ещё раз.', ui.ButtonSet.OK); return false; }
+  withLock_(function () {
+    freshProps_();
+    storeAdminPassword_(pw);
+    try {
+      var a = openSs_().getSheetByName('AuditLog');
+      if (a) a.appendRow([new Date(), 'owner', 'password', 'Пароль организатора изменён (меню таблицы), прежние входы завершены', '']);
+    } catch (e) { /* таблица ещё не настроена — журнал появится после setup() */ }
+    return null;
+  }, 30000);
+  return true;
+}
+
 function setupImpl_(dry) {
   var log = [];
   var p = props_();
@@ -1796,6 +1891,8 @@ function setupImpl_(dry) {
   // 2. Таблица и структура листов: сначала проверяем ВСЁ, ничего не меняя
   var ss = openSs_();
   log.push('✓ Таблица открыта: «' + ss.getName() + '»');
+  // скрипт создан из таблицы (Расширения → Apps Script): запоминаем её, SPREADSHEET_ID вручную не нужен
+  if (!prop_('SPREADSHEET_ID').trim() && !dry) p.setProperty('SPREADSHEET_ID', ss.getId());
   var problems = [];
   var missing = [];
   Object.keys(SCHEMA).forEach(function (name) {
@@ -1867,7 +1964,7 @@ function setupImpl_(dry) {
     else { applyAdminPassword_(); log.push('✓ Пароль администратора сохранён как хеш, открытый текст ADMIN_PASSWORD удалён, прежние входы завершены'); }
   }
   if (prop_('ADMIN_PASSWORD_HASH')) log.push('✓ Пароль администратора задан');
-  else if (!prop_('ADMIN_PASSWORD')) log.push('✗ ПАРОЛЬ НЕ ЗАДАН: добавьте свойство скрипта ADMIN_PASSWORD (не короче 8 символов) и запустите setup() ещё раз');
+  else if (!prop_('ADMIN_PASSWORD')) log.push('✗ ПАРОЛЬ НЕ ЗАДАН: в таблице откройте меню «🗳 Голосование» → «Настроить и задать пароль» (или добавьте свойство скрипта ADMIN_PASSWORD и запустите setup() ещё раз)');
 
   if (!dry) {
     cacheRemove_(['pub1']);

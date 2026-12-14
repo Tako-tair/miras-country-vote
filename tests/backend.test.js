@@ -77,13 +77,92 @@ test('не настроено: ping отвечает, остальное — not
   assert.equal(JSON.parse(emu.get({ a: 'vote' }).body).error, 'use_post');
 });
 
+test('большой экран без пароля: только то, что видно в зале; по настройке — только после входа', () => {
+  const emu = fresh();
+  const adm = login(emu);
+  // без токена экран открывается
+  const pub = emu.post({ a: 'screen' });
+  assert.equal(pub.ok, true);
+  assert.match(pub.qr.key, /^[a-z0-9]{10}$/);
+  // голос, чтобы проверить, что выбор не раскрывается
+  const me = emu.post({ a: 'me' });
+  const sc = emu.post({ a: 'scan', dev: me.dev, key: pub.qr.key });
+  assert.equal(emu.post({ a: 'vote', dev: sc.dev, tk: sc.ticket, rid: rid(), name: 'Айдана Касымова', role: 'student', group: '10А', teamId: 'it' }).ok, true);
+  const after = emu.post({ a: 'screen' });
+  assert.equal(after.totals.total, 1);
+  const txt = JSON.stringify(after);
+  assert.ok(!/"counts"|"teamId"|"count"/.test(txt), 'голоса по странам на экран не попадают');
+  assert.ok(!txt.includes('Касымова'), 'полное имя не показывается по умолчанию');
+  assert.ok(!/h_[A-Za-z0-9_-]{20,}|SECRET|PASSWORD|docs\.google/.test(txt), 'никаких служебных данных');
+  // организатор включает «экран только после входа»
+  assert.equal(admin(emu, adm, 'settings', { screenLogin: true }).ok, true);
+  assert.equal(admin(emu, adm, 'admin_state').settings.screenLogin, true);
+  assert.equal(emu.post({ a: 'screen' }).error, 'auth');
+  assert.equal(emu.post({ a: 'screen', adm: adm + 'x' }).error, 'auth');
+  assert.equal(admin(emu, adm, 'screen').ok, true);
+  // и выключает обратно
+  assert.equal(admin(emu, adm, 'settings', { screenLogin: false }).ok, true);
+  assert.equal(emu.post({ a: 'screen' }).ok, true);
+});
+
+test('меню таблицы: настройка и пароль без «Свойств скрипта»', () => {
+  const { create } = require('../tools/gas-emulator');
+  const emu = create();
+  const ss = emu.newSpreadsheet('Голосование');
+  emu.env.activeSpreadsheetId = ss.getId(); // код вставлен через «Расширения → Apps Script» этой таблицы
+  const ui = { context: true, answers: [], log: [], menus: [] };
+  emu.env.ui = ui;
+  emu.run('onOpen');
+  assert.equal(ui.menus[0].name, '🗳 Голосование');
+  assert.deepEqual(ui.menus[0].items.map((x) => x[1]), ['menuSetup', 'menuPassword', 'menuCheck', 'menuLogoutAll', 'menuUnlock']);
+  // короткий пароль и несовпадение — ничего не сохраняется
+  ui.answers.push('short');
+  emu.run('menuSetup');
+  assert.match(ui.log.at(-1)[1], /короче 8/);
+  ui.answers.push('good-password-1', 'другой-пароль');
+  emu.run('menuSetup');
+  assert.match(ui.log.at(-1)[1], /не совпали/);
+  assert.equal(emu.props().ADMIN_PASSWORD_HASH, undefined);
+  // всё верно: пароль → хеш, таблица запомнена, листы созданы, итог и подсказка про развертывание
+  ui.answers.push('good-password-1', 'good-password-1');
+  emu.run('menuSetup');
+  const done = ui.log.at(-1);
+  assert.equal(done[1], 'Готово: таблица настроена');
+  assert.match(done[2], /Новое развертывание/);
+  const props = emu.props();
+  assert.equal(props.SPREADSHEET_ID, ss.getId());
+  assert.ok(props.ADMIN_PASSWORD_HASH && props.SECRET_KEY);
+  assert.equal(props.ADMIN_PASSWORD, undefined);
+  assert.ok(emu.sheetNames(ss.getId()).includes('Votes'));
+  const tok = emu.post({ a: 'login', password: 'good-password-1' }).token;
+  assert.ok(tok);
+  // повторный запуск меню пароль не спрашивает
+  const n = ui.log.length;
+  emu.run('menuSetup');
+  assert.equal(ui.log.slice(n).filter((x) => x[0] === 'prompt').length, 0);
+  // смена пароля из меню: старые входы завершены, старый пароль не подходит
+  ui.answers.push('new-password-22', 'new-password-22');
+  emu.run('menuPassword');
+  assert.equal(ui.log.at(-1)[1], 'Пароль изменён');
+  assert.equal(emu.post({ a: 'admin_state', adm: tok }).error, 'auth');
+  assert.equal(emu.post({ a: 'login', password: 'good-password-1' }).error, 'wrong');
+  assert.ok(emu.post({ a: 'login', password: 'new-password-22' }).ok);
+  // пароль нигде в таблице, в журнале только факт смены
+  const all = JSON.stringify(['Settings', 'Teams', 'Participants', 'Votes', 'AuditLog'].map((x) => emu.sheet(ss.getId(), x)));
+  assert.ok(!all.includes('good-password-1') && !all.includes('new-password-22'));
+  assert.ok(all.includes('Пароль организатора изменён'));
+  // из редактора (без открытой таблицы) окна недоступны — как в Google
+  ui.context = false;
+  assert.throws(() => emu.run('menuPassword'), /getUi/);
+});
+
 test('вход администратора: хеш, лимит попыток, токен, выход везде, смена пароля', () => {
   const emu = fresh();
-  assert.equal(emu.post({ a: 'screen' }).error, 'auth');
+  assert.equal(emu.post({ a: 'admin_state' }).error, 'auth');
   assert.equal(emu.post({ a: 'login', password: 'wrong' }).error, 'wrong');
   const tok = login(emu);
-  assert.equal(admin(emu, tok, 'screen').ok, true);
-  assert.equal(admin(emu, tok + 'x', 'screen').error, 'auth');
+  assert.equal(admin(emu, tok, 'admin_state').ok, true);
+  assert.equal(admin(emu, tok + 'x', 'admin_state').error, 'auth');
   // подбор пароля с одного устройства
   const dev = emu.post({ a: 'me' }).dev;
   let last;
@@ -92,13 +171,13 @@ test('вход администратора: хеш, лимит попыток, 
   assert.equal(emu.post({ a: 'login', password: PASSWORD, dev }).error, 'rate_login');
   // выход на всех устройствах
   assert.equal(admin(emu, tok, 'logout_all').ok, true);
-  assert.equal(admin(emu, tok, 'screen').error, 'auth');
+  assert.equal(admin(emu, tok, 'admin_state').error, 'auth');
   // смена пароля через свойство ADMIN_PASSWORD: старый пароль больше не подходит
   emu.clearCache();
   const t2 = login(emu);
   emu.setProps({ ADMIN_PASSWORD: 'new-password-2' });
   emu.run('setup');
-  assert.equal(admin(emu, t2, 'screen').error, 'auth');
+  assert.equal(admin(emu, t2, 'admin_state').error, 'auth');
   assert.equal(emu.post({ a: 'login', password: PASSWORD }).error, 'wrong');
   assert.equal(emu.post({ a: 'login', password: 'new-password-2' }).ok, true);
   assert.equal(emu.props().ADMIN_PASSWORD, undefined);

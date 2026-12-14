@@ -11,7 +11,7 @@
  * ─────────────────────────────────────────────────────────────
  */
 window.MCV_CONFIG = {
-  apiUrl: '',
+  apiUrl: 'https://script.google.com/macros/s/AKfycbxMmJldXcauUiiP2iRghlNoJzi4N5n42i-tpeT7d-6gHEDT6LapNMwW--E6J9cT6kybZA/exec',
 
   // Заголовок на большом экране и на телефоне (ru / kk / en)
   title: {

@@ -1788,7 +1788,7 @@
     toast._t = setTimeout(() => { t.hidden = true; }, 2600);
   }
 
-  $('#hint').textContent = 'F — полный экран · A — панель организатора · L — язык · S — звук · D — демо-голос · R — репетиция итогов · → / ← — следующее / предыдущее место';
+  $('#hint').textContent = 'F — полный экран · A — панель организатора · L — язык · S — звук · W — снег · D — демо-голос · R — репетиция итогов · → / ← — следующее / предыдущее место';
 
   document.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || !S.started) return;
@@ -1813,6 +1813,11 @@
         else if (S.settings.stage === 'results') toast('Сейчас идёт настоящая церемония — репетиция недоступна');
         else startPreview();
         break;
+      case 'KeyW': { // снег вкл/выкл, запоминается на этом компьютере
+        const fx = window.MCV_FX;
+        if (fx && fx.snow) toast(fx.snow(!fx.snowOn()) ? 'Снег включён' : 'Снег выключен');
+        break;
+      }
       case 'KeyA': // панель организатора — в новой вкладке, чтобы экран в зале не прерывался
         window.open('admin.html', '_blank', 'noopener');
         break;

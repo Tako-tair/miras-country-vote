@@ -172,8 +172,133 @@ input { font: inherit; }
 .twinkles i:nth-child(18) { left: 28%; top: 54%; animation-delay: 3.6s; width: 2px; height: 2px; }
 @keyframes twinkle { 0%, 100% { opacity: 0; transform: scale(.4); } 50% { opacity: .9; transform: scale(1.2); } }
 
+/* ── Звёздный снег ──
+   40 отдельных снежинок, каждая — крошечный слой в несколько пикселей с одной анимацией transform:
+   падение наискось «по ветру» (три угла). Видеокарта лишь сдвигает готовые точки, страница не
+   перерисовывается, JavaScript не участвует. Сдвинуть 40 точек дешевле, чем смешивать прозрачный
+   слой размером с экран, а одна анимация на снежинку вдвое дешевле, чем падение + покачивание
+   (проверено замером). Медленно вращаются только 5 золотых искр.
+   Снег — часть сцены, позади карточек и QR-кода: на сканирование он не влияет.
+   Положение, размер и скорость каждой снежинки сгенерированы заранее (правила ниже). */
+.snow {
+  position: absolute;
+  inset: 0;
+  --k: 1;
+  --flake: radial-gradient(circle, #fff 0, rgba(244, 248, 255, .85) 28%, rgba(220, 230, 255, 0) 70%);
+  --flake-gold: radial-gradient(circle, #FFF6DA 0, rgba(255, 227, 160, .85) 28%, rgba(255, 215, 122, 0) 70%);
+}
+.snow i {
+  position: absolute;
+  top: 0;
+  width: calc(var(--s, 6px) * var(--k));
+  height: calc(var(--s, 6px) * var(--k));
+  margin-left: calc(var(--s, 6px) * var(--k) / -2);
+  animation: snowfall 14s linear infinite;
+}
+.snow i::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--flake);
+}
+.snow i:nth-child(3n+1) { animation-name: snowfall-r; }
+.snow i:nth-child(3n+2) { animation-name: snowfall-l; }
+@keyframes snowfall { from { transform: translate3d(0, -24px, 0); } to { transform: translate3d(28px, calc(100vh + 24px), 0); } }
+@keyframes snowfall-r { from { transform: translate3d(0, -24px, 0); } to { transform: translate3d(70px, calc(100vh + 24px), 0); } }
+@keyframes snowfall-l { from { transform: translate3d(0, -24px, 0); } to { transform: translate3d(-18px, calc(100vh + 24px), 0); } }
+/* золотые искры (их 5) ещё медленно поворачиваются и мерцают */
+.snow i:nth-child(4)::before, .snow i:nth-child(13)::before, .snow i:nth-child(22)::before,
+.snow i:nth-child(31)::before, .snow i:nth-child(38)::before { animation: sparkspin 5s ease-in-out infinite alternate; }
+@keyframes sparkspin { from { transform: rotate(-30deg) scale(.75); } to { transform: rotate(30deg) scale(1.1); } }
+.snow i:nth-child(1) { left: 45.8%; --s: 7.2px; animation-duration: 11.9s; animation-delay: -6.5s; }
+.snow i:nth-child(1)::before { opacity: 0.89; background: var(--flake-gold); }
+.snow i:nth-child(2) { left: 23.4%; --s: 9.9px; animation-duration: 16s; animation-delay: -9s; }
+.snow i:nth-child(2)::before { opacity: 0.94; background: var(--flake-gold); }
+.snow i:nth-child(3) { left: 8%; --s: 4.4px; animation-duration: 23s; animation-delay: -12.3s; }
+.snow i:nth-child(3)::before { opacity: 0.54; }
+.snow i:nth-child(4) { left: 3.7%; --s: 17.8px; animation-duration: 16.3s; animation-delay: -2.4s; }
+.snow i:nth-child(4)::before { opacity: 0.98; background: url(../img/sparkle.svg) center / contain no-repeat; }
+.snow i:nth-child(5) { left: 36.4%; --s: 4.5px; animation-duration: 21.3s; animation-delay: -7.7s; }
+.snow i:nth-child(5)::before { opacity: 0.7; }
+.snow i:nth-child(6) { left: 11.9%; --s: 7.8px; animation-duration: 12.2s; animation-delay: -9.7s; }
+.snow i:nth-child(6)::before { opacity: 0.78; }
+.snow i:nth-child(7) { left: 97.9%; --s: 8.9px; animation-duration: 12.7s; animation-delay: -5.5s; }
+.snow i:nth-child(7)::before { opacity: 0.97; }
+.snow i:nth-child(8) { left: 53.8%; --s: 3.1px; animation-duration: 23.5s; animation-delay: -19s; }
+.snow i:nth-child(8)::before { opacity: 0.54; background: var(--flake-gold); }
+.snow i:nth-child(9) { left: 5.9%; --s: 5.2px; animation-duration: 22.9s; animation-delay: -4s; }
+.snow i:nth-child(9)::before { opacity: 0.68; }
+.snow i:nth-child(10) { left: 29.1%; --s: 6.6px; animation-duration: 12.3s; animation-delay: -7.7s; }
+.snow i:nth-child(10)::before { opacity: 0.87; }
+.snow i:nth-child(11) { left: 41%; --s: 7.7px; animation-duration: 13.5s; animation-delay: -8.5s; }
+.snow i:nth-child(11)::before { opacity: 0.78; }
+.snow i:nth-child(12) { left: 13.6%; --s: 8px; animation-duration: 12.1s; animation-delay: -4.5s; }
+.snow i:nth-child(12)::before { opacity: 0.94; }
+.snow i:nth-child(13) { left: 39.3%; --s: 15.9px; animation-duration: 15.5s; animation-delay: -8s; }
+.snow i:nth-child(13)::before { opacity: 0.8; background: url(../img/sparkle.svg) center / contain no-repeat; }
+.snow i:nth-child(14) { left: 85.5%; --s: 6.2px; animation-duration: 15.2s; animation-delay: -11s; }
+.snow i:nth-child(14)::before { opacity: 0.96; }
+.snow i:nth-child(15) { left: 88.9%; --s: 3.5px; animation-duration: 21.5s; animation-delay: -14.9s; }
+.snow i:nth-child(15)::before { opacity: 0.73; }
+.snow i:nth-child(16) { left: 56.2%; --s: 7.8px; animation-duration: 13.2s; animation-delay: -0.2s; }
+.snow i:nth-child(16)::before { opacity: 0.94; }
+.snow i:nth-child(17) { left: 58.3%; --s: 5.6px; animation-duration: 14.9s; animation-delay: -9.2s; }
+.snow i:nth-child(17)::before { opacity: 0.87; }
+.snow i:nth-child(18) { left: 74.1%; --s: 5.1px; animation-duration: 26.2s; animation-delay: -4.4s; }
+.snow i:nth-child(18)::before { opacity: 0.52; }
+.snow i:nth-child(19) { left: 93.4%; --s: 5.2px; animation-duration: 25s; animation-delay: -4.6s; }
+.snow i:nth-child(19)::before { opacity: 0.59; }
+.snow i:nth-child(20) { left: 49.2%; --s: 10px; animation-duration: 12.6s; animation-delay: -5.8s; }
+.snow i:nth-child(20)::before { opacity: 0.77; }
+.snow i:nth-child(21) { left: 33.5%; --s: 5.8px; animation-duration: 13.9s; animation-delay: -11.9s; }
+.snow i:nth-child(21)::before { opacity: 0.93; }
+.snow i:nth-child(22) { left: 65.4%; --s: 14.8px; animation-duration: 14.7s; animation-delay: -9.7s; }
+.snow i:nth-child(22)::before { opacity: 0.98; background: url(../img/sparkle.svg) center / contain no-repeat; }
+.snow i:nth-child(23) { left: 64.3%; --s: 3.8px; animation-duration: 24.1s; animation-delay: -0.7s; }
+.snow i:nth-child(23)::before { opacity: 0.7; }
+.snow i:nth-child(24) { left: 21.2%; --s: 9.1px; animation-duration: 14.9s; animation-delay: -3.1s; }
+.snow i:nth-child(24)::before { opacity: 0.79; }
+.snow i:nth-child(25) { left: 51.4%; --s: 5.9px; animation-duration: 14.6s; animation-delay: -5.5s; }
+.snow i:nth-child(25)::before { opacity: 0.96; }
+.snow i:nth-child(26) { left: 75.4%; --s: 3.4px; animation-duration: 19.7s; animation-delay: -15.5s; }
+.snow i:nth-child(26)::before { opacity: 0.61; }
+.snow i:nth-child(27) { left: 0.4%; --s: 9.8px; animation-duration: 15.4s; animation-delay: -14s; }
+.snow i:nth-child(27)::before { opacity: 0.84; }
+.snow i:nth-child(28) { left: 43%; --s: 8.6px; animation-duration: 15.2s; animation-delay: -13.3s; }
+.snow i:nth-child(28)::before { opacity: 0.79; }
+.snow i:nth-child(29) { left: 18.7%; --s: 5.2px; animation-duration: 24.5s; animation-delay: -19.1s; }
+.snow i:nth-child(29)::before { opacity: 0.73; }
+.snow i:nth-child(30) { left: 30.6%; --s: 4.1px; animation-duration: 19s; animation-delay: -11.3s; }
+.snow i:nth-child(30)::before { opacity: 0.6; background: var(--flake-gold); }
+.snow i:nth-child(31) { left: 83.8%; --s: 15.4px; animation-duration: 15s; animation-delay: -12s; }
+.snow i:nth-child(31)::before { opacity: 0.8; background: url(../img/sparkle.svg) center / contain no-repeat; }
+.snow i:nth-child(32) { left: 97%; --s: 5px; animation-duration: 22.2s; animation-delay: -7.8s; }
+.snow i:nth-child(32)::before { opacity: 0.73; background: var(--flake-gold); }
+.snow i:nth-child(33) { left: 60.9%; --s: 3.6px; animation-duration: 22.8s; animation-delay: -6.6s; }
+.snow i:nth-child(33)::before { opacity: 0.58; }
+.snow i:nth-child(34) { left: 81.9%; --s: 6.1px; animation-duration: 13.7s; animation-delay: -8.9s; }
+.snow i:nth-child(34)::before { opacity: 0.91; }
+.snow i:nth-child(35) { left: 68.2%; --s: 3.3px; animation-duration: 19.9s; animation-delay: -13.6s; }
+.snow i:nth-child(35)::before { opacity: 0.69; background: var(--flake-gold); }
+.snow i:nth-child(36) { left: 16.3%; --s: 3.8px; animation-duration: 23.9s; animation-delay: -2.7s; }
+.snow i:nth-child(36)::before { opacity: 0.73; }
+.snow i:nth-child(37) { left: 25.8%; --s: 9.2px; animation-duration: 13.8s; animation-delay: -5.7s; }
+.snow i:nth-child(37)::before { opacity: 0.78; }
+.snow i:nth-child(38) { left: 92.1%; --s: 16.3px; animation-duration: 17s; animation-delay: -4.8s; }
+.snow i:nth-child(38)::before { opacity: 0.91; background: url(../img/sparkle.svg) center / contain no-repeat; }
+.snow i:nth-child(39) { left: 78.5%; --s: 4.4px; animation-duration: 23.6s; animation-delay: -12s; }
+.snow i:nth-child(39)::before { opacity: 0.6; }
+.snow i:nth-child(40) { left: 71.4%; --s: 7.2px; animation-duration: 14.9s; animation-delay: -7s; }
+.snow i:nth-child(40)::before { opacity: 0.77; }
+/* телефон: 24 снежинки; большой экран (проектор): крупнее, чтобы было видно из зала */
+@media (max-width: 600px) { .snow i:nth-child(n+25) { display: none; } }
+@media (min-width: 1600px) { .snow { --k: 1.45; } }
+.snow i:nth-child(n+41) { display: none; }
+/* выключить снег: клавиша W на большом экране или ?snow=0 */
+.no-snow .snow { display: none; }
+
 /* Экономный режим (слабое устройство или ?fx=lite): сцена полностью неподвижна */
-.fx-lite .stage__beams, .fx-lite .twinkles { display: none; }
+.fx-lite .stage__beams, .fx-lite .twinkles, .fx-lite .snow { display: none; }
 
 /* Золотой текст */
 .gold-text {
@@ -235,6 +360,7 @@ input { font: inherit; }
 
 @media (prefers-reduced-motion: reduce) {
   .stage__beams i, .btn-gold::after { animation: none !important; }
+  .snow { display: none; }
   .stage__beams::before, .stage__beams::after, .twinkles { display: none; }
 }
 /* экономный режим: без бегущих бликов и падающих звёзд */

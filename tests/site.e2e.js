@@ -489,6 +489,75 @@ test('плавность: экономный режим ?fx=lite выключа�
   await ctx.close();
 });
 
+test('снег: идёт по умолчанию, только transform; гаснет в экономном режиме; W и ?snow=0 выключают и запоминают', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 } });
+  const p = await ctx.newPage();
+  watch(p, 'snow');
+  const snow = () => p.evaluate(() => {
+    const s = document.querySelector('.snow');
+    const i = s.querySelectorAll('i');
+    const pick = (el, ps) => { const cs = getComputedStyle(el, ps); return { name: cs.animationName, img: cs.backgroundImage }; };
+    const shown = [...i].filter((x) => getComputedStyle(x).display !== 'none');
+    return { display: getComputedStyle(s).display, count: shown.length, falls: [...new Set(shown.map((x) => pick(x).name))].sort(), size: shown[0] ? shown[0].getBoundingClientRect().width / parseFloat(getComputedStyle(shown[0]).getPropertyValue('--s')) : 0 };
+  });
+  await p.goto(srv.siteUrl + 'screen.html?fx=full');
+  await p.waitForSelector('#qrUrl');
+  let st = await snow();
+  assert.equal(st.display, 'block');
+  // на большом экране — 40 снежинок, крупнее (для проектора); три угла падения
+  assert.equal(st.count, 40);
+  assert.deepEqual(st.falls, ['snowfall', 'snowfall-l', 'snowfall-r']);
+  assert.ok(Math.abs(st.size - 1.45) < 0.01, 'масштаб снежинок на большом экране: ' + st.size);
+  // ключевые кадры снега двигают только transform: проверяем правила стилей страницы
+  const kf = await p.evaluate(() => {
+    const out = {};
+    for (const sh of document.styleSheets) {
+      let rules;
+      try { rules = sh.cssRules; } catch (e) { continue; }
+      for (const r of rules) if (r.type === CSSRule.KEYFRAMES_RULE && /^snow/.test(r.name)) {
+        out[r.name] = [...r.cssRules].flatMap((k) => [...k.style]);
+      }
+    }
+    return out;
+  });
+  assert.deepEqual(Object.keys(kf).sort(), ['snowfall', 'snowfall-l', 'snowfall-r']);
+  for (const [name, props] of Object.entries(kf)) assert.ok(props.every((x) => x === 'transform'), name + ': ' + props.join(','));
+  // снег позади QR-кода: QR лежит выше сцены
+  const z = await p.evaluate(() => {
+    const qr = document.querySelector('#qrSvg').getBoundingClientRect();
+    return [[0.1, 0.1], [0.9, 0.1], [0.1, 0.9], [0.9, 0.9], [0.3, 0.5]].map(([fx, fy]) => {
+      const el = document.elementFromPoint(qr.left + qr.width * fx, qr.top + qr.height * fy);
+      return !!el && !!el.closest('.qr__card') && !el.closest('.stage');
+    });
+  });
+  assert.deepEqual(z, [true, true, true, true, true], 'QR-код не перекрыт снегом');
+  // клавиша W выключает снег и запоминает выбор
+  await p.keyboard.press('w');
+  assert.equal((await snow()).display, 'none');
+  await p.reload();
+  await p.waitForSelector('#qrUrl');
+  assert.equal((await snow()).display, 'none');
+  await p.keyboard.press('w');
+  assert.equal((await snow()).display, 'block');
+  // ?snow=0 — то же через адрес; ?snow=1 возвращает
+  await p.goto(srv.siteUrl + 'index.html?snow=0');
+  assert.equal((await snow()).display, 'none');
+  await p.goto(srv.siteUrl + 'index.html?snow=1');
+  assert.equal((await snow()).display, 'block');
+  // экономный режим убирает снег целиком
+  await p.goto(srv.siteUrl + 'index.html?fx=lite');
+  assert.equal((await snow()).display, 'none');
+  await p.goto(srv.siteUrl + 'index.html?fx=full');
+  assert.equal((await snow()).display, 'block');
+  // на телефоне — 24 снежинки обычного размера
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.goto(srv.siteUrl + 'index.html');
+  st = await snow();
+  assert.equal(st.count, 24);
+  assert.ok(Math.abs(st.size - 1) < 0.01, 'масштаб снежинок на телефоне: ' + st.size);
+  await ctx.close();
+});
+
 test('страницы без ошибок JavaScript', () => {
   assert.deepEqual(errors.filter((e) => !/Failed to load resource/.test(e)), []);
 });

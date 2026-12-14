@@ -9,7 +9,8 @@
      не успевает рисовать (меньше 40 кадров в секунду или много пропущенных кадров),
      включается экономный режим и запоминается на неделю;
    • при включённой в телефоне экономии трафика.
-   В localStorage хранится только этот выбор ('lite' или 'full') — ничего личного. */
+   Снег отдельно: ?snow=0 — выключить, ?snow=1 — включить (на большом экране — клавиша W).
+   В localStorage хранятся только эти выборы — ничего личного. */
 (() => {
   'use strict';
   const KEY = 'mcv_fx';
@@ -31,7 +32,21 @@
   if (!mode && conn && conn.saveData) mode = 'lite';
   if (mode === 'lite') setLite();
 
-  window.MCV_FX = { lite };
+  // снег: включён, пока его не выключили на этом устройстве
+  const SNOW_KEY = 'mcv_snow';
+  const snowAsked = (location.search.match(/[?&]snow=(0|1)\b/) || [])[1];
+  try { if (snowAsked) localStorage.setItem(SNOW_KEY, snowAsked); } catch (e) { /* приватный режим */ }
+  let snowOff = false;
+  try { snowOff = localStorage.getItem(SNOW_KEY) === '0'; } catch (e) { /* приватный режим */ }
+  root.classList.toggle('no-snow', snowOff);
+  const snow = (on) => {
+    root.classList.toggle('no-snow', !on);
+    try { localStorage.setItem(SNOW_KEY, on ? '1' : '0'); } catch (e) { /* приватный режим */ }
+    return on;
+  };
+  const snowOn = () => !root.classList.contains('no-snow');
+
+  window.MCV_FX = { lite, snow, snowOn };
   if (mode) return; // выбор сделан вручную или уже запомнен — не замеряем
   if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return; // движения и так почти нет
 

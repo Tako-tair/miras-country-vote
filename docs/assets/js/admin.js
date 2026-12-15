@@ -688,6 +688,14 @@
     const used = new Map(S.teams.map((t) => [t.flag, t]));
     const full = S.teams.length >= S.limits.maxTeams;
     const list = catalog.filter((c) => !q || c.q.includes(q));
+    if (q) {
+      // «США» — сначала сами США, а не «Виргинские о-ва (США)»: точное название, затем начало названия
+      const rank = (c) => {
+        const n = [c.name.ru, c.name.kk, c.name.en, c.code].map(norm);
+        return n.includes(q) ? 0 : n.some((x) => x.startsWith(q)) ? 1 : 2;
+      };
+      list.sort((a, b) => rank(a) - rank(b));
+    }
     const box = $('#catalog');
     box.textContent = '';
     for (const c of list.slice(0, 300)) {
